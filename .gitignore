@@ -186,3 +186,26 @@ tmp_*.csv
 /operations/data-cleanup/cpren93-cleanup.production.sql
 /operations/data-cleanup/cpren93-cleanup.test.cjs
 /operations/data-cleanup/cpren93-production.test.cjs
+
+# CPREN-89: nuevas salidas regenerables; no ocultar fuentes ni fixtures.
+/coverage/
+/backend/coverage/
+/frontend/coverage/
+/.nyc_output/
+/backend/.nyc_output/
+/frontend/.nyc_output/
+/test-results/
+/backend/test-results/
+/frontend/test-results/
+/playwright-report/
+/backend/playwright-report/
+/frontend/playwright-report/
+/*.log
+/*.tap
+# Solo resultados generados dentro de los paquetes historicos de tesis.
+# Markdown, figuras, casos y scripts siguen visibles para revision individual.
+/docs/tesis/evidencias-*/logs/
+/docs/tesis/evidencias-*/resultados*.json
+/docs/tesis/evidencias-*/inventario-version.json
+/docs/tesis/evidencias-*/preparacion.json
+/docs/tesis/evidencias-*/manifest*-sha256.json

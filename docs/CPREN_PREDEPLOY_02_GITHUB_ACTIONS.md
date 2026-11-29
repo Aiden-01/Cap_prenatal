@@ -1,8 +1,30 @@
 # PREDEPLOY-02 — Validación clínica Linux mediante GitHub Actions
 
+> Registro histórico del 2 de noviembre de 2026, conservado durante CPREN-89.
+> Los estados de Jira, main y autorizaciones del cuerpo corresponden a esa fecha.
+> No describen el estado operativo actual ni autorizan acciones nuevas.
+> La referencia integrada posterior es `0e5d3877497a7aa86cca8ca0d29849c6f438a44b`;
+> el cierre del despliegue está registrado en [CPREN-124](https://tareajiraads.atlassian.net/browse/CPREN-124?focusedCommentId=10645).
+> Las evidencias locales citadas se conservan en custodia privada fuera del repositorio
+> (CPREN-89); sus rutas se muestran como referencias históricas, sin publicar los archivos.
+> Los resultados históricos se transcriben del informe local preservado; no se repitieron
+> estas validaciones ni se confirmó nuevamente su disponibilidad remota en esta limpieza.
+
 2026-11-02, America/Guatemala. Equipo Casa / HP Victus / dispositivo Huguito.
-**Estado vigente: tercer ensayo completado, FAILURE global; preflight, migraciones y PDF aprobados. NO-GO.**
+**Estado vigente: cuarto ensayo completado, SUCCESS; preflight y 16 fases aprobados.**
 CPREN-120 y CPREN-126 permanecen **En revisión** por instrucción expresa.
+
+**Cierre cuarto ensayo:** commit `6b2b723276dbb0183c294793cf5f1c61fc534360`,
+[run41505474787](https://github.com/Aiden-01/Cap_prenatal/actions/runs/41505474787),
+event push/attempt1, success,316s. Backend1396aprobadas/58skips; seguimiento20/20
+sin skips; migraciones023–030 y geometría19PDF aprobadas. El [informe PREDEPLOY-03](CPREN_PREDEPLOY_03_CORRECCIONES_LINUX.md)
+detalla las16fases, timeout Linux, rollback, UI148, evidencias y observación visual
+de campos nativos estrechos a768px. GO técnico para la fase privada de restauración
+con autorización separada; este ensayo no autoriza despliegue o restauración real.
+Informe posterior solo local; sin quinto intento. El historial inferior conserva
+los resultados y estados vigentes de las etapas anteriores, sin reescribirlos.
+
+### Registro anterior a la publicación del cuarto ensayo
 
 **Preparación local posterior, PREDEPLOY-03 (2026-11-02):** se corrigió la colisión
 de fixture de seguimiento, se preparó diagnóstico/readiness para timeout y se
@@ -199,12 +221,12 @@ propietario; los archivos originales del runner no se editaron.
 
 Copias locales sintéticas para revisión (carpeta ignorada, no propuesta para commit):
 
-- [Hoja de contacto](../tmp_predeploy02/third-run-41489452026/evidence/contact-sheet.png).
-- [01 Evolución breve, 1 página](../tmp_predeploy02/third-run-41489452026/evidence/pdf/01-evolucion-breve.pdf).
-- [02 Enfermería breve, 1 página](../tmp_predeploy02/third-run-41489452026/evidence/pdf/02-enfermeria-breve.pdf).
-- [03 Evolución, 2 páginas](../tmp_predeploy02/third-run-41489452026/evidence/pdf/03-evolucion-dos-paginas.pdf).
-- [04 Enfermería estrés, 12 páginas](../tmp_predeploy02/third-run-41489452026/evidence/pdf/04-enfermeria-estres.pdf).
-- [05 Evolución límite última hoja, 2 páginas](../tmp_predeploy02/third-run-41489452026/evidence/pdf/05-evolucion-limite-ultima-hoja.pdf).
+- Hoja de contacto — `tmp_predeploy02/third-run-41489452026/evidence/contact-sheet.png`.
+- 01 Evolución breve, 1 página — `tmp_predeploy02/third-run-41489452026/evidence/pdf/01-evolucion-breve.pdf`.
+- 02 Enfermería breve, 1 página — `tmp_predeploy02/third-run-41489452026/evidence/pdf/02-enfermeria-breve.pdf`.
+- 03 Evolución, 2 páginas — `tmp_predeploy02/third-run-41489452026/evidence/pdf/03-evolucion-dos-paginas.pdf`.
+- 04 Enfermería estrés, 12 páginas — `tmp_predeploy02/third-run-41489452026/evidence/pdf/04-enfermeria-estres.pdf`.
+- 05 Evolución límite última hoja, 2 páginas — `tmp_predeploy02/third-run-41489452026/evidence/pdf/05-evolucion-limite-ultima-hoja.pdf`.
 
 Artefacto GitHub **13164346054**,
 `clinical-predeploy02-adff7e11e76a1e3ca67e02251746eedb76200654-1`,
@@ -341,8 +363,8 @@ su SHA256 contra el digest de Actions:
 `7bc84ccbe481676265b19f9efbd69e56f58c94b8afd02caf669835a3274bc57e`.
 
 - [Artefacto del run](https://github.com/Aiden-01/Cap_prenatal/actions/runs/41355992542/artifacts/13103336930).
-- [Resumen original local](../tmp_predeploy02/second-run-41355992542/run-summary.json).
-- [Metadatos y extractos sanitizados locales](../tmp_predeploy02/second-run-41355992542/evidence.json).
+- Resumen original local — `tmp_predeploy02/second-run-41355992542/run-summary.json`.
+- Metadatos y extractos sanitizados locales — `tmp_predeploy02/second-run-41355992542/evidence.json`.
 
 Los archivos temporales no forman parte de otro commit. No se guardan URLs
 firmadas de descarga, credenciales ni logs completos en el informe/Jira. El

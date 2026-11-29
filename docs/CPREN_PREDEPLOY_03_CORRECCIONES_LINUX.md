@@ -1,4 +1,236 @@
-# PREDEPLOY-03 — Correcciones locales y diagnóstico Linux pendiente
+# PREDEPLOY-03 — Correcciones y cuarto ensayo Linux aprobado
+
+> Registro histórico del 2 de noviembre de 2026, conservado durante CPREN-89.
+> Los estados de Jira, main y autorizaciones del cuerpo corresponden a esa fecha.
+> No describen el estado operativo actual ni autorizan acciones nuevas.
+> La referencia integrada posterior es `0e5d3877497a7aa86cca8ca0d29849c6f438a44b`;
+> el cierre del despliegue está registrado en [CPREN-124](https://tareajiraads.atlassian.net/browse/CPREN-124?focusedCommentId=10645).
+> Las evidencias locales citadas se conservan en custodia privada fuera del repositorio
+> (CPREN-89); sus rutas se muestran como referencias históricas, sin publicar los archivos.
+> Los resultados históricos se transcriben del informe local preservado; no se repitieron
+> estas validaciones ni se confirmó nuevamente su disponibilidad remota en esta limpieza.
+
+## Resultado vigente — cuarto ensayo Linux aprobado
+
+**2026-11-02: SUCCESS real en GitHub Actions.** Este informe posterior al ensayo
+permanece **local, sin stage/commit/push adicional**. Los apartados de preparación
+que siguen se conservan como historial, con sus estados y pendientes de entonces.
+CPREN-120 y CPREN-126 permanecen **En revisión**; no se autoriza un quinto ensayo.
+
+- Commit único publicado: **`6b2b723276dbb0183c294793cf5f1c61fc534360`**.
+- Rama exclusiva: `feature/cpren-120-editor-pdf-notas-clinicas`; HEAD local y
+  remoto confirmados idénticos. Parent `adff7e11e76a1e3ca67e02251746eedb76200654`.
+- [Cuarto run 41505474787](https://github.com/Aiden-01/Cap_prenatal/actions/runs/41505474787):
+  evento **push**, número **4**, attempt **1**, **completed / success**.
+- Job `clinical` / `125483554495`: **18:57:53–19:03:09 UTC**, **12:57:53–13:03:09
+  Guatemala**, **316 segundos**. Paso clínico **success**, exit **0**.
+- Controlador **18:59:23.214–19:02:59.192 UTC**, **215.978 segundos**.
+- Exactamente **14 rutas autorizadas**, 882 inserciones / 41 eliminaciones.
+  Un commit y un push, sin ejecución manual ni intento posterior.
+- Main continúa en `d5fae677fa462af9ca5b7174a46d3ebf21e12196`; worktrees y
+  `docs/tesis/` preservados. Política n8n existente, sin cambios:
+  [41505474409, success](https://github.com/Aiden-01/Cap_prenatal/actions/runs/41505474409).
+
+Antes del commit se repitieron y aprobaron: **66** pruebas focalizadas
+(4.543s), **8** de lógica, **43** DOM (7.39s), lint, build (2.74s), sintaxis de
+los11 archivos JS, diff-check y staged-check. El índice coincidía con las14
+rutas revisadas y sus contenidos; escaneo de patrones de claves/tokens sin
+coincidencias. No se publicó trabajo ajeno ni artefactos descargados.
+
+### Preflight completo y versiones observadas
+
+`preflight_stage=complete`; las16 fases comenzaron tras los controles previos.
+La preparación de runtime aislado aprobó en **36s**. Logs confirman acceso real
+de **clinical-ci** al checkout y ejecutables antes de configurar Git. Se conserva
+la ACL nominativa de recorrido sin chmod777, escritura global o sudo para el usuario.
+Identidad Linux/GitHub-hosted/ref/SHA, candidato y bases sintéticas comprobados.
+
+Se rechazaron las sondas de salida **IPv4 e IPv6** por UID; solo se habilitan
+loopback y el service PostgreSQL del ensayo. No es una auditoría exhaustiva de
+todos los destinos posibles. Se conservan env-i y la lista explícita de variables,
+sin secretos productivos, archivos.env, SSH ni endpoints externos del CAP.
+
+Chrome148 abrió realmente `chrome://sandbox`. Cinco controles independientes:
+**Layer1=Namespace, PID namespaces=Yes, Network namespaces=Yes,
+Seccomp-BPF=Yes y confirmación global positiva**. Se comprobaron flags de
+lanzamiento sin opciones que desactiven sandbox. El campo Yama Non-broker No
+es distinto y no sustituye ninguno de esos requisitos. Parser y negativas intactos.
+
+La integridad aprobó sin diferencias de backend/src, manifiestos o lockfiles
+respecto al candidato. La única excepción de frontend fue index.css, con hash
+exacto **`9b6d24a932331046de714e25fdcdac26d82368c813bcd2a7033f0e2a6dbd7509`**.
+
+| Componente | Versión real |
+| --- | --- |
+| Runner / OS | GitHub-hosted ubuntu-24.04, Ubuntu **24.04.5 LTS**, agente **2.338.2** |
+| Node aplicación / npm | **v20.20.2 / 10.8.2** |
+| Node DOM / herramientas | **v24.22.1**, Vitest **5.0.0**, jsdom **29.1.1** |
+| Build | Vite **8.2.1**, ejecutado bajo Node20 |
+| PostgreSQL service | **16.15 (Debian16.15-1.pgdg12+2)** |
+| Chrome / Puppeteer | **148.0.7778.97 / 24.43.1** |
+| Geometría PDF | Python **3.12.3** |
+
+El banner de imagen indica20261025.353.1 y la variable ImageVersion del resumen
+20261026.354.1; la discrepancia de metadatos se conserva, sin causa confirmada.
+Las versiones de ejecutables fueron medidas. No se afirma equivalencia íntegra
+con AWS ni uso de Node20 para Vitest. El nuevo reporter sí se ejecutó en Node20.
+
+### Las16 fases: resultados efectivos
+
+Fuente: run-summary.json del cuarto run. Duraciones del controlador en segundos.
+«—» indica comandos sin conteo de casos; su aprobación corresponde a exit0.
+No se suman suites solapadas como cobertura única ni skips como aprobaciones.
+
+| Fase | Aprobadas | Fallidas | Omitidas | Canceladas | Exit | Runtime | Segundos |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| backend | 1396 | 0 | 58 | 0 | 0 | Node20.20.2 | 17.765 |
+| frontend-logic | 191 | 0 | 0 | 0 | 0 | Node20.20.2 | 1.043 |
+| frontend-dom | 300 | 0 | 0 | 0 | 0 | Node24.22.1 | 35.964 |
+| lint | — | — | — | — | 0 | Node20.20.2 | 12.098 |
+| build | — | — | — | — | 0 | Node20.20.2 | 1.731 |
+| pdf-samples | 5 | 0 | 0 | 0 | 0 | Node20.20.2 | 6.675 |
+| checkpoint10 | 7 | 0 | 0 | 0 | 0 | Node20.20.2 | 1.081 |
+| checkpoint14 | 5 | 0 | 0 | 0 | 0 | Node20.20.2 | 2.108 |
+| catalogos | 7 | 0 | 0 | 0 | 0 | Node20.20.2 | 1.181 |
+| perfiles | 16 | 0 | 0 | 0 | 0 | Node20.20.2 | 48.268 |
+| autoria | 15 | 0 | 0 | 0 | 0 | Node20.20.2 | 1.997 |
+| notas | 21 | 0 | 0 | 0 | 0 | Node20.20.2 | 3.465 |
+| seguimiento | 20 | 0 | 0 | 0 | 0 | Node20.20.2 | 62.657 |
+| auth-sessions | 2 | 0 | 0 | 0 | 0 | Node20.20.2 | 0.497 |
+| citas-postgres | 12 | 0 | 0 | 0 | 0 | Node20.20.2 | 0.534 |
+| pdf-geometry | — | — | — | — | 0 | Python3.12.3 | 16.883 |
+
+**Ninguna fase omitida o cancelada; cero fallos.** Los58 skips pertenecen al
+backend general; los opt-in específicos corrieron después con **cero skips**.
+Seguimiento cuenta20 incluyendo su test contenedor, sin tratarlos como20
+escenarios independientes. Las pruebas clínicas generales no se repitieron
+en Windows después de publicar.
+
+### Timeout Linux, rollback y recorrido clínico completo
+
+El diagnóstico estructurado real de backend contiene **ready=true,
+parent=absent, child=absent, tempRemoved=true, exit_code=0**. Padre e hijo
+confirmaron preparación y estaban activos antes del timeout; el caso exigió
+DOCUMENT_PROCESS_TIMEOUT con deadline configurado **450ms**, terminación y
+limpieza reales. No se guardó cronometraje individual de ese caso, por lo que
+no se afirma una latencia de terminación exacta de450ms. No quedaron estados
+Z en esta observación. Pruebas de estados POSIX, arranque lento, señales de grupo,
+limpieza ante excepciones y negativas documentales también aprobaron.
+No se modificó documentProcess.js/pdfTemp.js ni el timeout productivo120s.
+La causa histórica exacta del fallo del tercer run continúa indeterminada;
+el cuarto aporta evidencia positiva del harness corregido, sin atribuir una
+vulnerabilidad productiva no demostrada.
+
+Seguimiento **20/20**, exit0, sin skips: servicio clínico real diferenciado de
+fixture; auditoría privada; fallo de auditoría revierte decisión y versión,
+sin alterar control/cita; revocación devuelve PERMISO_REQUERIDO e inactividad
+AUTHENTICATION_REQUIRED aun con contexto de sesión anterior. Se comprobaron
+integridad paciente/embarazo, CSRF, concurrencia/idempotencia y conflictos de
+versión, históricos, embarazo cerrado y recorridos de navegador.
+
+`http-evidence.json` existe ahora, escrito al finalizar el recorrido completo:
+**7 borradores** creados/recargados, seis escenarios MED/AE/EP con autoría
+autenticada, directorio y externa; finalización y **6 descargas PDF HTTP200**.
+Se conservó texto al navegar entre pestañas y ante errores. Respuestas
+negativas reales **403 POST,409 PUT,404 GET,401 GET**; recuperación de versión
+concurrente y sesión expirada comprobadas. No se consideran éxito pasos
+posteriores no ejecutados: aquí el helper llegó a su evidencia final y retornó.
+
+### UI148: diez combinaciones y observaciones visuales
+
+Viewport de1000px de alto en todas las capturas. Cada par corresponde a claro
+y oscuro, con JSON de contenedores/antecesores/CSS y PNG originales del runner.
+
+| Ancho | ScrollWidth claro/oscuro | Título clientWidth/scrollWidth | Elementos fuera captados |
+| ---: | --- | --- | --- |
+| 1440 | 1440 / 1440 | 416 / 416 | 0 / 0 |
+| 1280 | 1280 / 1280 | 263 / 263 | 0 / 0 |
+| 768 | 768 / 768 | 308 / 308 | 0 / 0 |
+| 390 | 390 / 390 | 329 / 329 | 15 / 15 (límite del recolector) |
+| 320 | 320 / 320 | 259 / 259 | 15 / 15 (límite del recolector) |
+
+Los registros móviles captados corresponden al sidebar cerrado y sus hijos,
+desplazados hacia la izquierda: aside[-260,0], coherente con translateX(-100%)
+de Sidebar.jsx. No son desbordamiento del documento o del título; no se
+presenta falsamente una lista vacía de elementos fuera de pantalla en móvil.
+El recorrido no abrió individualmente el menú móvil en esos diez estados.
+
+La captura768 pasó de **808px** en el tercer run a **768px** en este, con título
+completo en dos líneas. Se inspeccionaron visualmente768 claro y320 oscuro:
+título, historial, editor y guardado visibles. **Observación residual de UI:**
+a768 los controles nativos de fecha/hora quedan estrechos y el texto presentado
+se aprecia parcialmente recortado. El run no falla por ello y no hay evidencia
+de pérdida del valor; su legibilidad debe revisar el propietario antes de uso
+clínico. A320, fecha/hora se presentan en una columna con mayor ancho. No se
+corrige CSS adicional ni se dispara otro ensayo para esta observación.
+
+### Migraciones y PDF: nueva evidencia Linux
+
+PostgreSQL16.15 volvió a aplicar **023–030** desde estado hasta022 del baseline
+main. Aprobó backup/restore sintético previo/posterior, upgrade sin pérdida
+del núcleo ni grants clínicos implícitos, checksums/rechazo de alteración,
+idempotencia e instalación final limpia. Catálogos MED/AE/EP, perfiles/correo,
+autoría, notas, retirada final de Especialidades/clasificación y snapshots
+legados se verificaron de nuevo en sus suites.
+Snapshot núcleo antes/después:3roles y1paciente/embarazo/control/cita/sesión;
+SHA256 **`dc94bda1cae30b8dec152fdcf6f1d3ccca8f23c44586f9cbc23b70ee575c0fcc`**.
+No es un respaldo real ni acredita restauración productiva.
+
+Geometría de **19PDF /69páginas /14renders PNG**, exit0. Todos los registros
+confirman narrativa íntegra, nombres completos, fecha/hora por página, firma
+y FIN DE NOTA solo al final. Logos/identificación/numeración y ausencia de
+recortes o páginas extra aprobados por el verificador. Cinco muestras principales:
+**1,1,2,12,2páginas**; separación mínima de firma **31.09pt**, delta máximo de
+campos comparados con referencia13B **0.0pt**. Sin afirmar referencia13B para
+las muestras nuevas que carecen de ella.
+
+Revisión visual de hoja de contacto y últimas páginas completas de estrés y
+límite: logos, identificación, FIN DE NOTA y firma coherentes; páginas intermedias
+de la hoja de contacto sin firma. No es revisión manual de las69páginas.
+Las cinco muestras quedan identificadas para aceptación institucional del propietario:
+
+- Hoja de contacto — `tmp_predeploy03/fourth-run-41505474787/evidence/contact-sheet.png`.
+- 01 Evolución breve,1p — `tmp_predeploy03/fourth-run-41505474787/evidence/pdf/01-evolucion-breve.pdf`.
+- 02 Enfermería breve,1p — `tmp_predeploy03/fourth-run-41505474787/evidence/pdf/02-enfermeria-breve.pdf`.
+- 03 Evolución,2p — `tmp_predeploy03/fourth-run-41505474787/evidence/pdf/03-evolucion-dos-paginas.pdf`.
+- 04 Enfermería estrés,12p — `tmp_predeploy03/fourth-run-41505474787/evidence/pdf/04-enfermeria-estres.pdf`.
+- 05 Evolución límite,2p — `tmp_predeploy03/fourth-run-41505474787/evidence/pdf/05-evolucion-limite-ultima-hoja.pdf`.
+
+### Evidencias, límites y decisión
+
+Artefacto **13169549501**, `clinical-predeploy02-6b2b723276dbb0183c294793cf5f1c61fc534360-1`,
+**18557632bytes**, expira **2026-11-09 19:02:59UTC**. ZIP descargado y verificado:
+**`e65b715ea28adad0cfe7e975888c31253988076838eb212a42012b09ced6c44a`**.
+Se verificaron inventario, tamaños y hashes de las **111 entradas** del
+manifiesto; solo JSON/PNG/PDF, sin dumps ni logs crudos. JSON escaneados sin
+patrones de claves privadas/tokens/JWT. Copia local ignorada:
+`tmp_predeploy03/fourth-run-41505474787/evidence/`.
+Incluye run-summary, migration-readiness, http-evidence, diez layout-notas,
+pdf-verification, PNG y PDF. Sin URLs firmadas o credenciales en este informe/Jira.
+
+No hay fallos nuevos de suites que clasificar ni bloqueador CI pendiente.
+El error de fixture y el desbordamiento del título quedaron resueltos; timeout
+aprobado con diagnóstico Linux, sin determinar retrospectivamente el fallo previo.
+Quedan la aceptación visual institucional, la observación de legibilidad768,
+la diferencia de metadatos de imagen y las limitaciones de un solo entorno sintético.
+La ejecución fue admitida sin bloqueo de cuota observado; el saldo de minutos/
+almacenamiento de facturación sigue **No verificable** con la conexión disponible.
+
+**GO técnico para continuar hacia una fase privada y separada de restauración,
+sujeta a autorización específica del propietario. NO-GO para despliegue clínico
+automático o uso productivo por esta sola evidencia.** La restauración real
+no se realizó ni queda autorizada por este ensayo. Revisar el aspecto visual
+antes de la puesta en uso del módulo y conservar CPREN-120/126 En revisión.
+
+Resultados registrados en [CPREN-120, comentario10543](https://tareajiraads.atlassian.net/browse/CPREN-120?focusedCommentId=10543)
+y [CPREN-126, comentario10544](https://tareajiraads.atlassian.net/browse/CPREN-126?focusedCommentId=10544),
+manteniendo ambos En revisión.
+
+Al cierre solo los informes PREDEPLOY-02/03 se modifican localmente; nada en
+stage, sin commit/push posterior. No AWS, producción, main/PR, bases persistentes,
+datos/respaldos reales, n8n, instalaciones ni CPREN-121. No quinto ensayo.
+
+## Historial de preparación anterior al cuarto ensayo
 
 2026-11-02, America/Guatemala. Casa / HP Victus / dispositivo Huguito.
 CPREN-120 y CPREN-126 permanecen **En revisión** por instrucción del propietario.
