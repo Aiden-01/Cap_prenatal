@@ -82,9 +82,10 @@ de ramas antiguas ni publica la rama visual divergente. Su contenido se limita
 a documentación revisada y `.gitignore`. No hay modificación de main, código
 productivo, migraciones, dependencias ni workflows.
 
-El contenido versionado que podría retirarse posteriormente se enumera en
-[la propuesta independiente](PROPUESTA_RETIRO_ARTEFACTOS_VERSIONADOS.md).
-No se aplica ese retiro en esta intervención. El historial Git permanece intacto.
+El retiro posterior de los 45 artefactos, la custodia de los scripts históricos
+y las reglas de retención quedaron en el
+[informe consolidado de cierre](PROPUESTA_RETIRO_ARTEFACTOS_VERSIONADOS.md).
+Este documento conserva los resultados de la primera intervención local.
 
 ## Verificación proporcional
 

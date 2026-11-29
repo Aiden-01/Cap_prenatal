@@ -91,7 +91,10 @@ No se tocaron los PDFs oficiales MSPAS ni el flujo Todo en uno.
 - `docs/cpren120/pdf-validation.json`, `pdf-contact-sheet.png`: evidencia sintética.
 - `docs/cpren120/desktop.png`, `mobile.png`: capturas renovadas con botón PDF.
 - `output/pdf/cpren120-nota_evolucion-sintetica.pdf` y
-  `cpren120-nota_enfermeria-sintetica.pdf`: muestras sintéticas de revisión.
+  `cpren120-nota_enfermeria-sintetica.pdf`: muestras sintéticas de revisión,
+  generadas por el test opt-in. Las copias versionadas de este ensayo se
+  conservan en el historial anterior al retiro documentado en
+  [CPREN-89](PROPUESTA_RETIRO_ARTEFACTOS_VERSIONADOS.md).
 
 ## Pruebas ejecutadas
 
@@ -120,9 +123,11 @@ clústeres propios con comprobación de data_directory y borrado por sus suites.
 Las omisiones son suites opt-in que no fueron habilitadas en el comando global;
 las integraciones de notas y seguimiento sí se ejecutaron aparte sin omisiones.
 
-QA reproducible: generar muestras con el test opt-in, renderizar con `pdftoppm`
+QA utilizado en este ensayo: generar muestras con el test opt-in, renderizar con `pdftoppm`
 a `tmp/pdfs/cpren120/{medica,enfermeria}-N.png` y ejecutar el script Python con
-pdfplumber y Pillow. Las muestras no contienen datos clínicos reales.
+pdfplumber y Pillow. Las muestras no contienen datos clínicos reales. El
+[checkpoint 11](CPREN_120_CHECKPOINT_11_SIMPLIFICACION_NOTAS_USUARIOS.md)
+documenta la sustitución de este verificador histórico al cambiar la paginación.
 
 ## Pendientes y cierre
 

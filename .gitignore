@@ -209,3 +209,13 @@ tmp_*.csv
 /docs/tesis/evidencias-*/inventario-version.json
 /docs/tesis/evidencias-*/preparacion.json
 /docs/tesis/evidencias-*/manifest*-sha256.json
+
+# CPREN-89: muestras generadas por scripts y pruebas PDF.
+/output/pdf/cap-63-risk-sample.pdf
+/output/pdf/cpren120-nota_*-sintetica.pdf
+/tmp/pdfs/ficha_clinica_page2.png
+/tmp/pdfs/ficha_page2_test.pdf
+/tmp/pdfs/ficha_page2_test.png
+/tmp/pdfs/page3-*.pdf
+/tmp/pdfs/page4-long-puerperio.pdf
+/tmp/pdfs/cpren120/
