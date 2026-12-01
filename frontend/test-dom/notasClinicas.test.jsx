@@ -20,6 +20,8 @@ for (const tipo of ['nota_evolucion', 'nota_enfermeria']) {
       mount({ tipo });
       fireEvent.change(screen.getByRole('combobox', { name: 'Profesional responsable' }), { target: { value: 'externo' } });
       fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Externo sintético' } });
+      const etiqueta = { MED: 'Médico', EP: 'Enfermero profesional', AE: 'Auxiliar de enfermería' }[clase];
+      expect(screen.getByRole('option', { name: etiqueta }).value).toBe(clase);
       fireEvent.change(screen.getByLabelText('Cargo declarado'), { target: { value: clase } });
       fireEvent.change(screen.getByRole('textbox', { name: 'Narrativa clínica' }), { target: { value: 'Atención ñ\n<script>prueba</script>' } });
       fireEvent.submit(document.querySelector('form'));
@@ -148,11 +150,11 @@ test('sin permiso de registrar solo consulta', async () => {
 });
 test('directorio filtra medicina y conserva ID interno en el payload', async () => {
   vi.spyOn(api, 'get').mockImplementation(async url => ({ data: url === '/profesionales'
-    ? { data: [{ id: 9, nombre_completo: 'Interno sintético', cargo_nombre: 'Médico' }], total: 1 } : nota }));
+    ? { data: [{ id: 9, nombre_completo: 'Interno sintético', cargo_nombre: 'Médico/a', cargo_codigo: 'MED' }], total: 1 } : nota }));
   vi.spyOn(api, 'post').mockResolvedValue({ data: { id: 7 } });
   mount();
   fireEvent.change(screen.getByRole('combobox', { name: 'Profesional responsable' }), { target: { value: 'usuario' } });
-  await screen.findByRole('option', { name: /Interno sintético/ });
+  await screen.findByRole('option', { name: 'Interno sintético — Médico' });
   fireEvent.change(screen.getByLabelText('Profesional del directorio'), { target: { value: '9' } });
   fireEvent.submit(document.querySelector('form'));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));

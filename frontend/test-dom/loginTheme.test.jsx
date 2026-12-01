@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App';
 import api from '../src/api/axios';
+import Sidebar from '../src/components/Sidebar';
 
 afterEach(() => {
   cleanup();
@@ -32,7 +35,8 @@ function startSession(metadata = {}, path = '/dashboard') {
 
 test('cierre manual y recarga muestran login claro, y volver a entrar recupera el tema de la cuenta', async () => {
   const view = startSession();
-  const salir = await screen.findByRole('button', { name: 'Cerrar sesión' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Menú de perfil' }));
+  const salir = screen.getByRole('button', { name: 'Cerrar sesión' });
   expect(isDark()).toBe(true);
   fireEvent.click(salir);
   await loginButton();
@@ -48,7 +52,37 @@ test('cierre manual y recarga muestran login claro, y volver a entrar recupera e
   fireEvent.change(screen.getByPlaceholderText('Ingresa tu usuario'), { target: { value: 'tema_sintetico' } });
   fireEvent.change(screen.getByPlaceholderText('Ingresa tu contraseña'), { target: { value: 'Sintetica9!' } });
   fireEvent.click(ingresar);
-  await screen.findByRole('button', { name: 'Cerrar sesión' });
+  await screen.findByRole('button', { name: 'Menú de perfil' });
+  expect(isDark()).toBe(true);
+});
+
+test('el selector segmentado refleja el tema activo y conserva la elección de cada cuenta', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem('theme:cuenta_uno', 'dark');
+  localStorage.setItem('theme:cuenta_dos', 'light');
+  const sidebar = (username, collapsed = false) => (
+    <MemoryRouter>
+      <Sidebar usuario={{ username }} menuOpen={false} isMobile={false} collapsed={collapsed} setCollapsed={() => {}} />
+    </MemoryRouter>
+  );
+  const view = render(sidebar('cuenta_uno'));
+  expect(screen.getByRole('radio', { name: 'Tema oscuro', checked: true })).toBeTruthy();
+  expect(isDark()).toBe(true);
+
+  await user.click(screen.getByRole('radio', { name: 'Tema claro' }));
+  expect(screen.getByRole('radio', { name: 'Tema claro', checked: true })).toBeTruthy();
+  expect(isDark()).toBe(false);
+  screen.getByRole('radio', { name: 'Tema oscuro' }).focus();
+  await user.keyboard(' ');
+  expect(screen.getByRole('radio', { name: 'Tema oscuro', checked: true })).toBeTruthy();
+  expect(localStorage.getItem('theme:cuenta_uno')).toBe('dark');
+
+  view.rerender(sidebar('cuenta_dos', true));
+  expect(screen.getByRole('radio', { name: 'Tema claro', checked: true })).toBeTruthy();
+  expect(isDark()).toBe(false);
+  expect(localStorage.getItem('theme:cuenta_dos')).toBe('light');
+  view.rerender(sidebar('cuenta_uno', true));
+  expect(screen.getByRole('radio', { name: 'Tema oscuro', checked: true })).toBeTruthy();
   expect(isDark()).toBe(true);
 });
 

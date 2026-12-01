@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cargarCargosActivos } from '../api/catalogos';
+import { etiquetaCargoProfesional } from '../utils/cargosProfesionales';
 
 export default function ControlProfessionalFields({ form, set, originalControl, disabled, errors = {} }) {
   const [state, setState] = useState({ loading: !disabled, cargos: [], error: '' });
@@ -32,7 +33,7 @@ export default function ControlProfessionalFields({ form, set, originalControl, 
         onChange={event => set('cargo_atiende_id', event.target.value ? Number(event.target.value) : null)}>
         <option value="">{state.loading ? 'Cargando cargos…' : 'Sin cargo especificado'}</option>
         {historicalOption && <option value={assigned}>{snapshot?.nombre || 'Cargo registrado'}{disabled ? '' : ' (asignación conservada)'}</option>}
-        {state.cargos.map(cargo => <option value={cargo.id} key={cargo.id}>{cargo.nombre}{cargo.codigo ? ` (${cargo.codigo})` : ''}</option>)}
+        {state.cargos.map(cargo => <option value={cargo.id} key={cargo.id}>{etiquetaCargoProfesional(cargo.codigo, cargo.nombre)}{cargo.codigo ? ` (${cargo.codigo})` : ''}</option>)}
       </select>
       {errors.cargo_atiende_id && <div id="control-cargo_atiende_id-error" className="field-error-text" role="alert">{errors.cargo_atiende_id}</div>}
     </div>

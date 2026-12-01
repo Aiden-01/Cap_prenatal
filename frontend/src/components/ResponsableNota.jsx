@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { errorNota } from '../utils/notasClinicas';
+import { etiquetaCargoProfesional } from '../utils/cargosProfesionales';
 
 export default function ResponsableNota({ tipo, usuario, value, onChange }) {
   const [buscar, setBuscar] = useState('');
@@ -48,13 +49,16 @@ export default function ResponsableNota({ tipo, usuario, value, onChange }) {
         : directorio.error ? <div role="alert" className="nota-error"><p>{directorio.error}</p><button type="button" className="btn-secondary" onClick={() => { setDirectorio(null); setRevision(value => value + 1); }}>Reintentar directorio</button></div>
           : <><label>Profesional del directorio<select required value={value.usuario_id} onChange={event => change('usuario_id', Number(event.target.value) || '')}>
             <option value="">Selecciona profesional</option>
-            {directorio.data.map(persona => <option key={persona.id} value={persona.id}>{persona.nombre_completo} — {persona.cargo_nombre}</option>)}
+            {directorio.data.map(persona => <option key={persona.id} value={persona.id}>{persona.nombre_completo} — {etiquetaCargoProfesional(persona.cargo_codigo, persona.cargo_nombre)}</option>)}
           </select>{directorio.truncated && <span>Precisa la búsqueda para ver más resultados.</span>}</label>{!directorio.data.length && <p role="status" className="nota-muted">No se encontraron profesionales habilitados para este tipo. Revisa la búsqueda, el código del cargo y su estado.</p>}</>}
     </>}
     {value.tipo === 'externo' && <>
       <label>Nombre completo<input required maxLength={150} value={value.nombre_completo} onChange={event => change('nombre_completo', event.target.value)} /></label>
       {<label>Cargo declarado<select required value={value.cargo_codigo} onChange={event => change('cargo_codigo', event.target.value)}>
-        <option value="">Selecciona cargo</option>{!nursing && <option value="MED">Médico/a</option>}{nursing && <option value="AE">Auxiliar de Enfermería</option>}{nursing && <option value="EP">Enfermera Profesional</option>}
+        <option value="">Selecciona cargo</option>
+        {(nursing ? ['AE', 'EP'] : ['MED']).map(codigo => (
+          <option key={codigo} value={codigo}>{etiquetaCargoProfesional(codigo)}</option>
+        ))}
       </select></label>}
     <p className="nota-muted">Identidad externa declarada; no verificada por el establecimiento.</p>
 </>}

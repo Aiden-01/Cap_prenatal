@@ -194,6 +194,7 @@ test('confirmación externa explícita no infiere del campo libre ni del rol y n
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.change(select, { target: { value: 'externo' } });
   fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Médico externo sintético' } });
+  expect(screen.getByRole('option', { name: 'Médico' }).value).toBe('MED');
   fireEvent.change(screen.getByLabelText('Cargo declarado'), { target: { value: 'MED' } });
   const form = select.closest('form'); fireEvent.submit(form); fireEvent.submit(form);
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));

@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useSeguimientoNotas } from '../hooks/useSeguimientoNotas';
 import { ESTADOS_NOTA, TIPOS_NOTA } from '../utils/seguimientoNotas';
 import { getErrorMessage } from '../utils/errorMessage';
+import { etiquetaCargoProfesional } from '../utils/cargosProfesionales';
 import { ClinicalNotice, ClinicalWorkflowShell } from '../components/clinical/ClinicalWorkflow';
 import './seguimiento-notas.css';
 
@@ -63,13 +64,16 @@ function ConfirmarProfesional({ tipo, pacienteId, embarazoId, controlId, onConfi
           : directorio.error ? <p role="alert">No se pudo cargar el directorio. Cambia la búsqueda para reintentar.</p>
             : <label>Profesional confirmado<select required value={profesionalId} onChange={event => setProfesionalId(event.target.value)}>
               <option value="">Selecciona un profesional</option>
-              {directorio.data.map(persona => <option key={persona.id} value={persona.id}>{persona.nombre_completo} — {persona.cargo_nombre}</option>)}
+              {directorio.data.map(persona => <option key={persona.id} value={persona.id}>{persona.nombre_completo} — {etiquetaCargoProfesional(persona.cargo_codigo, persona.cargo_nombre)}</option>)}
             </select>{directorio.truncated && <span>Hay más resultados; precisa la búsqueda.</span>}</label>}
     </>}
       {modo === 'externo' && <>
         <label>Nombre completo<input required maxLength={150} value={nombre} onChange={event => setNombre(event.target.value)} /></label>
           {<label>Cargo declarado<select required value={clase} onChange={event => setClase(event.target.value)}>
-          <option value="">Selecciona cargo</option>{!nursing && <option value="MED">Médico/a</option>}{nursing && <option value="AE">Auxiliar de Enfermería</option>}{nursing && <option value="EP">Enfermera Profesional</option>}
+          <option value="">Selecciona cargo</option>
+          {(nursing ? ['AE', 'EP'] : ['MED']).map(codigo => (
+            <option key={codigo} value={codigo}>{etiquetaCargoProfesional(codigo)}</option>
+          ))}
         </select></label>}
       <p className="nota-muted">Identidad externa declarada; no verificada por el establecimiento.</p>
 </>}

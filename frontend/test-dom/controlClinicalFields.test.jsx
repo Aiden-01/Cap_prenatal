@@ -39,7 +39,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); toast.mockClear(); });
 
 test('alta separa texto libre/catálogo y envía valores fetales seleccionados sin snapshot ni legado', async () => {
   mount();
-  await screen.findByRole('option', { name: 'Médico/a (MED)' });
+  await screen.findByRole('option', { name: 'Médico (MED)' });
+  expect(screen.getByRole('option', { name: 'Enfermero profesional (EP)' }).value).toBe('2');
   fireEvent.change(screen.getByLabelText('Nombre completo de quien atiende'), { target: { value: 'Profesional declarado sintético' } });
   fireEvent.change(screen.getByLabelText('Cargo de quien atiende'), { target: { value: '3' } });
   fireEvent.change(screen.getByLabelText('Situación fetal'), { target: { value: 'Longitudinal' } });
@@ -54,7 +55,7 @@ test('alta separa texto libre/catálogo y envía valores fetales seleccionados s
 });
 
 test('sin evaluar y sin cargo no se convierten en opciones clínicas inferidas', async () => {
-  mount(); await screen.findByRole('option', { name: 'Médico/a (MED)' });
+  mount(); await screen.findByRole('option', { name: 'Médico (MED)' });
   expect(screen.getByLabelText('Nombre completo de quien atiende').value).toBe('');
   expect(screen.getByLabelText('Cargo de quien atiende').value).toBe('');
   expect(screen.getByLabelText('Situación fetal').value).toBe('');
@@ -66,7 +67,7 @@ test('sin evaluar y sin cargo no se convierten en opciones clínicas inferidas',
 
 test('legado combinado y valores fetales fuera de catálogo se muestran intactos y no se reescriben', async () => {
   mount({ control: { id: 3, numero_control: 1, fecha: '2026-01-15', nombre_cargo_atiende: 'Texto histórico sin desglose', nombre_atiende: null, cargo_atiende_id: null, cargo_atiende_snapshot: null, situacion_fetal: 'Dato fetal legado', presentacion_fetal: 'Funicular' } });
-  await screen.findByRole('option', { name: 'Médico/a (MED)' });
+  await screen.findByRole('option', { name: 'Médico (MED)' });
   expect(screen.getByText('Texto histórico sin desglose')).toBeTruthy();
   expect(screen.getByLabelText('Nombre completo de quien atiende').value).toBe('');
   expect(screen.getByLabelText('Cargo de quien atiende').value).toBe('');
@@ -80,7 +81,7 @@ test('legado combinado y valores fetales fuera de catálogo se muestran intactos
 
 test('cargo histórico fuera del catálogo activo se conserva sin asignar su snapshot desde cliente', async () => {
   mount({ control: { id: 3, numero_control: 1, fecha: '2026-01-15', nombre_atiende: 'Nombre capturado', cargo_atiende_id: 8, cargo_atiende_snapshot: { id: 8, nombre: 'Cargo histórico inactivo', codigo: 'TSR' } } });
-  await screen.findByRole('option', { name: 'Médico/a (MED)' });
+  await screen.findByRole('option', { name: 'Médico (MED)' });
   expect(screen.getByLabelText('Cargo de quien atiende').value).toBe('8');
   expect(screen.getByRole('option', { name: /Cargo histórico inactivo/ })).toBeTruthy();
   fireEvent.submit(document.querySelector('form'));
@@ -103,7 +104,7 @@ test('error de catálogo conserva campos y permite reintentar sin inferir una op
   await screen.findByText('No se pudieron cargar los cargos.');
   expect(screen.getByLabelText('Cargo de quien atiende').disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar', exact: true }));
-  await screen.findByRole('option', { name: 'Médico/a (MED)' });
+  await screen.findByRole('option', { name: 'Médico (MED)' });
   expect(screen.getByLabelText('Cargo de quien atiende').disabled).toBe(false);
   expect(screen.getByLabelText('Cargo de quien atiende').value).toBe('');
 });

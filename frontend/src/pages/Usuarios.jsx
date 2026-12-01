@@ -13,6 +13,7 @@ import PerfilProfesionalFields from '../components/usuarios/PerfilProfesionalFie
 import ModalPerfilProfesional from '../components/usuarios/ModalPerfilProfesional';
 import CatalogoCargos from '../components/usuarios/CatalogoCargos';
 import UserActionsMenu from '../components/usuarios/UserActionsMenu';
+import { etiquetaCargoProfesional } from '../utils/cargosProfesionales';
 import { normalizarEmail, validarEmail } from '../utils/usuarioEmail';
 import EmailFormatHint from '../components/EmailFormatHint';
 import '../components/usuarios/profesionales.css';
@@ -876,7 +877,7 @@ export default function Usuarios() {
                                 {u.nombre_completo}
                               </div>
                               <div className="usuario-profesion">
-                                {u.cargo_nombre || 'Sin cargo asignado'}{u.cargo_activo === false ? ' (inactivo)' : ''}
+                                {etiquetaCargoProfesional(u.cargo_codigo, u.cargo_nombre) || 'Sin cargo asignado'}{u.cargo_activo === false ? ' (inactivo)' : ''}
                               </div>
                               {esSelf && (
                                 <div style={{ fontSize: "0.72rem", color: "var(--primary)" }}>

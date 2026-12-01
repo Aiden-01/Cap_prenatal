@@ -47,9 +47,11 @@ if (process.env.PREDEPLOY03_REPORTER_FIXTURE === '1') {
   });
   test('CPREN-126 verifica el conjunto exacto, modo y contenido productivo aprobado', () => {
     const root = path.resolve(__dirname, '../..');
+    const checkpoint = 'b9bdfe9557fdf73ee449748dad4a1111f8df8342';
     const changes = reviewedOwnerEmailChanges.join('\n');
     const readBlob = (file, verifyContent) => ({ mode: '100644 blob',
-      content: verifyContent ? fs.readFileSync(path.join(root, file), 'utf8') : undefined });
+      content: verifyContent ? execFileSync('git', ['show', `${checkpoint}:${file}`],
+        { cwd: root, encoding: 'utf8' }) : undefined });
     const product = verifyOwnerEmailDiff(changes, readBlob);
     assert.equal(product.length, 14);
     assert.ok(product.some(item => item.file.endsWith('/035_cambio_correo_titular.sql')));

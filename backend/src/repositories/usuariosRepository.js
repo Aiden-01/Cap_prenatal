@@ -1,6 +1,6 @@
 const pool = require('../db/pool');
 
-const PERFIL_COLUMNS = `u.cargo_id, c.nombre AS cargo_nombre, c.activo AS cargo_activo,
+const PERFIL_COLUMNS = `u.cargo_id, c.nombre AS cargo_nombre, c.codigo AS cargo_codigo, c.activo AS cargo_activo,
   u.email, (u.email IS NULL) AS email_pendiente`;
 const PERFIL_JOINS = 'LEFT JOIN cargos_personal c ON c.id = u.cargo_id';
 

@@ -1,10 +1,11 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useId, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { availableModules } from '../utils/accessRules';
 import {
   LayoutDashboard, Users, UserPlus, BarChart3,
-  Settings, LogOut, Menu, Moon, Sun, KeyRound, Mail, MapPin, MapPinned, History
+  Settings, Menu, Moon, Sun, MapPin, MapPinned, History
 } from "lucide-react";
+import "./SidebarTheme.css";
 
 const NAV_ICONS = {
   '/dashboard': LayoutDashboard, '/pacientes': Users, '/nuevo': UserPlus,
@@ -26,7 +27,7 @@ function getInitialTheme(usuario) {
 
 export default function Sidebar({
   usuario, menuOpen, setMenuOpen, isMobile,
-  onLogout, onChangePassword, onChangeEmail, collapsed, setCollapsed
+  collapsed, setCollapsed
 }) {
   const navigate  = useNavigate();
   const location  = useLocation();
@@ -39,7 +40,7 @@ export default function Sidebar({
   const dark = theme.key === themeKey
     ? theme.dark
     : getInitialTheme(usuario) === "dark";
-  const [themeSwitching, setThemeSwitching] = useState(false);
+  const themeGroup = useId();
   const visible = !isMobile || menuOpen;
 
   // 🌙 DARK MODE
@@ -79,12 +80,6 @@ export default function Sidebar({
     if (isMobile) setMenuOpen(false);
   };
 
-  const handleThemeToggle = () => {
-    setThemeSwitching(true);
-    setTheme({ key: themeKey, dark: !dark });
-    window.setTimeout(() => setThemeSwitching(false), 520);
-  };
-
   const items = availableModules(usuario).map((item, index) => ({
     ...item, icon: NAV_ICONS[item.path], delay: index * 50,
   }));
@@ -110,6 +105,7 @@ export default function Sidebar({
       <aside
         id="app-sidebar"
         data-app-sidebar
+        inert={!visible}
         style={{
           position: "fixed",
           top: 0, left: 0,
@@ -209,92 +205,40 @@ export default function Sidebar({
           })}
         </nav>
 
-        {/* FOOTER */}
-        <div style={{
-          padding: "0.75rem 0.5rem 1rem",
-          borderTop: "1px solid rgba(255,255,255,0.08)",
-        }}>
-          {/* DARK MODE toggle */}
-          <button
-            onClick={handleThemeToggle}
-            className={`sidebar-footer-action sidebar-theme-action ${themeSwitching ? "is-switching" : ""}`}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: collapsed ? "center" : "flex-start",
-              gap: "0.6rem",
-              width: "100%",
-              padding: "0.6rem 0.75rem",
-              marginBottom: "0.4rem",
-              background: "transparent",
-              border: "none",
-              color: "rgba(255,255,255,0.72)",
-              cursor: "pointer",
-              borderRadius: 8,
-              fontSize: "0.9rem",
-            }}
+        <div className="sidebar-theme-footer">
+          <div
+            className="sidebar-theme-switch"
+            role="group"
+            aria-label="Tema de la interfaz"
+            data-theme={dark ? "dark" : "light"}
           >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-            {!collapsed && (dark ? "Modo claro" : "Modo oscuro")}
-          </button>
-
-          <button
-            onClick={onChangePassword}
-            className="sidebar-footer-action sidebar-password-action"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: collapsed ? "center" : "flex-start",
-              gap: "0.6rem",
-              width: "100%",
-              padding: "0.6rem 0.75rem",
-              marginBottom: "0.4rem",
-              background: "transparent",
-              border: "none",
-              color: "rgba(255,255,255,0.72)",
-              cursor: "pointer",
-              borderRadius: 8,
-              fontSize: "0.9rem",
-            }}
-          >
-            <KeyRound size={18} />
-            {!collapsed && "Cambiar contraseña"}
-          </button>
-
-          <button
-            type="button"
-            onClick={onChangeEmail}
-            className="sidebar-footer-action sidebar-password-action sidebar-email-action"
-            aria-label="Correo electrónico"
-            title={collapsed ? "Correo electrónico" : undefined}
-            style={{ justifyContent: collapsed ? "center" : "flex-start" }}
-          >
-            <Mail size={18} />
-            {!collapsed && "Correo electrónico"}
-          </button>
-
-          {/* LOGOUT */}
-          <button
-            onClick={onLogout}
-            className="sidebar-footer-action sidebar-logout-action"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: collapsed ? "center" : "flex-start",
-              gap: "0.6rem",
-              width: "100%",
-              padding: "0.6rem 0.75rem",
-              color: "#f87171",
-              border: "none",
-              background: "transparent",
-              cursor: "pointer",
-              borderRadius: 8,
-              fontSize: "0.9rem",
-            }}
-          >
-            <LogOut size={18} />
-            {!collapsed && "Cerrar sesión"}
-          </button>
+            <label className="sidebar-theme-option">
+              <input
+                type="radio"
+                name={themeGroup}
+                checked={!dark}
+                aria-label="Tema claro"
+                onChange={() => setTheme({ key: themeKey, dark: false })}
+              />
+              <span className="sidebar-theme-segment">
+                <Sun size={17} aria-hidden="true" />
+                {!collapsed && <span>Claro</span>}
+              </span>
+            </label>
+            <label className="sidebar-theme-option">
+              <input
+                type="radio"
+                name={themeGroup}
+                checked={dark}
+                aria-label="Tema oscuro"
+                onChange={() => setTheme({ key: themeKey, dark: true })}
+              />
+              <span className="sidebar-theme-segment">
+                <Moon size={17} aria-hidden="true" />
+                {!collapsed && <span>Oscuro</span>}
+              </span>
+            </label>
+          </div>
         </div>
       </aside>
     </>

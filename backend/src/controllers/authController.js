@@ -1,8 +1,10 @@
 const authService = require('../services/authService');
+const authRepository = require('../repositories/authRepository');
 const {
   AUTH_COOKIE_NAME,
   CSRF_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
+  authenticationError,
   readCookie,
 } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
@@ -115,6 +117,13 @@ const me = asyncHandler(async (req, res) => {
   return res.json(usuario);
 });
 
+const ownProfile = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const profile = await authRepository.obtenerPerfilPropio(req.usuario.id);
+  if (!profile) throw authenticationError();
+  return res.json(profile);
+});
+
 const activity = asyncHandler(async (req, res) => {
   await authService.activity({ req });
   return res.status(204).end();
@@ -142,6 +151,7 @@ module.exports = {
   logout,
   logoutAll,
   me,
+  ownProfile,
   refresh,
   refreshCookieOptions,
 };

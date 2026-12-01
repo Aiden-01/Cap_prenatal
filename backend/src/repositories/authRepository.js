@@ -50,8 +50,24 @@ async function obtenerCorreoPropio(id, db = pool) {
   return user?.email ?? null;
 }
 
+async function obtenerPerfilPropio(id) {
+  const { rows: [user] } = await pool.query(
+    `SELECT u.email, c.codigo AS cargo_codigo, c.nombre AS cargo_nombre
+     FROM usuarios u
+     LEFT JOIN cargos_personal c ON c.id = u.cargo_id
+     WHERE u.id = $1 AND u.activo = TRUE`,
+    [id]
+  );
+  if (!user) return null;
+  return {
+    email: user.email,
+    cargo: user.cargo_nombre ? { codigo: user.cargo_codigo, nombre: user.cargo_nombre } : null,
+  };
+}
+
 module.exports = {
   obtenerCorreoPropio,
+  obtenerPerfilPropio,
   obtenerUsuarioPorUsername,
   obtenerUsuarioPorId,
   obtenerCredencialesPorId,

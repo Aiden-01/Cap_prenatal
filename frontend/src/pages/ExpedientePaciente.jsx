@@ -37,6 +37,39 @@ import {
   vaccineLabel,
   vaccineMomentLabel,
 } from "../utils/vaccineSchedule";
+import "./expediente-secciones.css";
+
+function revealRecordSection(nav, button) {
+  if (!button) return;
+
+  const navRect = nav.getBoundingClientRect();
+  const buttonRect = button.getBoundingClientRect();
+  const left = navRect.left + nav.clientLeft;
+  const right = left + nav.clientWidth;
+  if (buttonRect.left < left) nav.scrollLeft += buttonRect.left - left;
+  else if (buttonRect.right > right) nav.scrollLeft += buttonRect.right - right;
+}
+
+function handleSectionNavKeyDown(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+
+  const nav = event.currentTarget;
+  const buttons = [...nav.querySelectorAll("button:not(:disabled)")];
+  const index = buttons.indexOf(event.target);
+  if (index === -1) return;
+
+  const lastIndex = buttons.length - 1;
+  const nextIndex = {
+    ArrowLeft: Math.max(0, index - 1),
+    ArrowRight: Math.min(lastIndex, index + 1),
+    Home: 0,
+    End: lastIndex,
+  }[event.key];
+  event.preventDefault();
+  buttons[nextIndex].focus({ preventScroll: true });
+  revealRecordSection(nav, buttons[nextIndex]);
+}
 
 // ─── HELPERS ────────────────────────────────────────────────
 function Row({ label, value }) {
@@ -756,10 +789,11 @@ export default function ExpedientePaciente() {
   useEffect(() => {
     const tabs = tabsRef.current;
     if (!tabs) return;
-    const reveal = () => tabs.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const reveal = () => revealRecordSection(tabs, tabs.querySelector('[aria-current="page"]'));
     reveal();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(reveal); observer.observe(tabs);
+    const observer = new ResizeObserver(reveal);
+    observer.observe(tabs);
     return () => observer.disconnect();
   }, [tab, loading]);
 
@@ -1055,19 +1089,19 @@ export default function ExpedientePaciente() {
   };
 
   const TABS = [
-    { id: "general",    label: "Datos generales",                          icon: FileText     },
-    { id: "controles",  label: `Controles (${exp.controles_prenatales?.length ?? 0})`, icon: Activity     },
+    { id: "general", label: "Datos generales", icon: FileText },
+    { id: "controles", label: "Controles", count: exp.controles_prenatales?.length ?? 0, icon: Activity },
     ...(canAccess(usuario, ACCESS.noteFollowup) ? [{ id: "notas", label: "Notas clínicas", icon: PenLine }] : []),
-    { id: "laboratorio",label: "Laboratorios",                             icon: FlaskConical },
-    { id: "riesgo",     label: "Riesgo obstétrico",                        icon: AlertTriangle },
-    { id: "plan",       label: "Plan de parto",                            icon: FileText },
-    { id: "morbilidad", label: `Morbilidad (${exp.morbilidad?.length ?? 0})`,          icon: Plus         },
-    { id: "puerperio",  label: `Puerperio (${exp.controles_puerperio?.length ?? 0})`,  icon: Baby         },
-    { id: "vacunas",    label: "Vacunas",                                  icon: Syringe      },
+    { id: "laboratorio", label: "Laboratorios", icon: FlaskConical },
+    { id: "riesgo", label: "Riesgo obstétrico", icon: AlertTriangle },
+    { id: "plan", label: "Plan de parto", icon: ClipboardCheck },
+    { id: "morbilidad", label: "Morbilidad", count: exp.morbilidad?.length ?? 0, icon: Plus },
+    { id: "puerperio", label: "Puerperio", count: exp.controles_puerperio?.length ?? 0, icon: Baby },
+    { id: "vacunas", label: "Vacunas", icon: Syringe },
   ];
 
   return (
-    <div className="record-page">
+    <div className="record-page patient-record-page">
       {/* ── HEADER ── */}
       <div className="patient-hero">
         <button className="btn-secondary patient-hero-back" onClick={() => navigate("/pacientes")}>
@@ -1165,16 +1199,28 @@ export default function ExpedientePaciente() {
 
       {/* ── TABS ── */}
       {(hasEmbarazo || canAccess(usuario, ACCESS.noteFollowup)) && (
-        <div ref={tabsRef} className="content-tabs" aria-label="Secciones del expediente" style={{ marginBottom: "1.5rem", marginTop: "1.5rem" }}>
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            return (
-              <button key={t.id} disabled={!hasEmbarazo && !["general", "notas"].includes(t.id)} onClick={() => cambiarTab(t.id)} aria-current={tab === t.id ? "page" : undefined} className={`content-tab ${tab === t.id ? "is-active" : ""}`}>
-                <Icon size={13} />{t.label}
-              </button>
-            );
-          })}
-        </div>
+        <nav
+          ref={tabsRef}
+          className="content-tabs record-section-nav"
+          aria-label="Secciones del expediente"
+          onKeyDown={handleSectionNavKeyDown}
+        >
+          {TABS.map(({ id: section, label, count, icon: Icon }) => (
+            <button
+              key={section}
+              type="button"
+              className="content-tab record-section-tab"
+              disabled={!hasEmbarazo && !["general", "notas"].includes(section)}
+              onClick={() => cambiarTab(section)}
+              aria-current={tab === section ? "page" : undefined}
+              aria-label={count === undefined ? undefined : `${label} (${count})`}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span>{label}</span>
+              {count !== undefined && <span className="record-section-count">{count}</span>}
+            </button>
+          ))}
+        </nav>
       )}
 
       {/* ══════════════════════════════════════════

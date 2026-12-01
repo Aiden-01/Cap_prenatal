@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import api from '../../api/axios';
 import { listarCargos } from '../../api/catalogos';
 import { useGlobalToast } from '../../context/ToastContext';
+import { etiquetaCargoProfesional } from '../../utils/cargosProfesionales';
 import { getErrorMessage } from '../../utils/errorMessage';
 import AdminDialog from './AdminDialog';
 
@@ -78,14 +79,17 @@ export default function CatalogoCargos({ onClose }) {
     </div>
     {result.error && <div role="alert" className="error-box">{result.error} <button className="btn-secondary" onClick={refresh}>Reintentar</button></div>}
     {result.loading ? <p role="status">Cargando catálogo…</p> : <>
-      <ul className="catalogos-list">{result.data.map(item => <li key={item.id}>
-        <div className="catalogo-copy"><strong>{item.nombre}</strong><span>{item.codigo || 'Sin código'} · {item.activo ? 'Activo' : 'Inactivo'}</span>{item.descripcion && <p>{item.descripcion}</p>}</div>
-        <div className="action-row"><button className="btn-secondary btn-compact" aria-label={`Editar ${item.nombre}`} onClick={() => setEditor({ item })}>Editar</button><button className="btn-secondary btn-compact" aria-label={`${item.activo ? 'Desactivar' : 'Reactivar'} ${item.nombre}`} disabled={saving} onClick={() => item.activo ? setConfirm(item) : cambiarEstado(item)}>{item.activo ? 'Desactivar' : 'Reactivar'}</button></div>
-      </li>)}</ul>
+      <ul className="catalogos-list">{result.data.map(item => {
+        const etiqueta = etiquetaCargoProfesional(item.codigo, item.nombre);
+        return <li key={item.id}>
+          <div className="catalogo-copy"><strong>{etiqueta}</strong><span>{item.codigo || 'Sin código'} · {item.activo ? 'Activo' : 'Inactivo'}</span>{item.descripcion && <p>{item.descripcion}</p>}</div>
+          <div className="action-row"><button className="btn-secondary btn-compact" aria-label={`Editar ${etiqueta}`} onClick={() => setEditor({ item })}>Editar</button><button className="btn-secondary btn-compact" aria-label={`${item.activo ? 'Desactivar' : 'Reactivar'} ${etiqueta}`} disabled={saving} onClick={() => item.activo ? setConfirm(item) : cambiarEstado(item)}>{item.activo ? 'Desactivar' : 'Reactivar'}</button></div>
+        </li>;
+      })}</ul>
       {!result.data.length && !result.error && <p>No hay elementos con estos filtros.</p>}
       <nav className="catalogos-pagination" aria-label="Paginación de catálogos"><button className="btn-secondary" disabled={query.pagina <= 1} onClick={() => cambiar({ pagina: query.pagina - 1 })}>Anterior</button><span>Página {query.pagina} de {paginas} · {result.total} elementos</span><button className="btn-secondary" disabled={query.pagina >= paginas} onClick={() => cambiar({ pagina: query.pagina + 1 })}>Siguiente</button></nav>
     </>}
     {editor && <CatalogoEditor item={editor.item} onClose={() => setEditor(null)} onSaved={refresh} />}
-    {confirm && <AdminDialog titleId="desactivar-catalogo-title" busy={saving} onClose={() => setConfirm(null)}><h2 id="desactivar-catalogo-title">Desactivar {confirm.nombre}</h2><p>Se conservarán los perfiles que ya lo tienen asignado. Dejará de estar disponible para nuevas asignaciones.</p><div className="action-row"><button className="btn-secondary" disabled={saving} onClick={() => setConfirm(null)}>Cancelar</button><button className="btn-danger" disabled={saving} onClick={() => cambiarEstado(confirm)}>{saving ? 'Guardando…' : 'Confirmar desactivación'}</button></div></AdminDialog>}
+    {confirm && <AdminDialog titleId="desactivar-catalogo-title" busy={saving} onClose={() => setConfirm(null)}><h2 id="desactivar-catalogo-title">Desactivar {etiquetaCargoProfesional(confirm.codigo, confirm.nombre)}</h2><p>Se conservarán los perfiles que ya lo tienen asignado. Dejará de estar disponible para nuevas asignaciones.</p><div className="action-row"><button className="btn-secondary" disabled={saving} onClick={() => setConfirm(null)}>Cancelar</button><button className="btn-danger" disabled={saving} onClick={() => cambiarEstado(confirm)}>{saving ? 'Guardando…' : 'Confirmar desactivación'}</button></div></AdminDialog>}
   </section>;
 }

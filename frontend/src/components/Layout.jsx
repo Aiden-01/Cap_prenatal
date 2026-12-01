@@ -1,10 +1,11 @@
 ﻿import { validPassword } from "../utils/passwordPolicy";
 import { Outlet, useNavigate } from "react-router-dom";
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useLocation } from 'react-router-dom';
 import { safeReturn } from '../utils/safeReturn';
 import { Eye, EyeOff, KeyRound, Menu, X } from "lucide-react";
 import Sidebar from "./Sidebar";
+import ProfileMenu from "./ProfileMenu";
 import OwnEmailDialog from "./OwnEmailDialog";
 import Toast from "./Toast";
 import ChatbotWidget from "./ChatbotWidget";
@@ -31,6 +32,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen]   = useState(false);
   const [isMobile, setIsMobile]   = useState(window.innerWidth < 768);
+  const profileTrigger = useRef(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
@@ -89,6 +91,7 @@ export default function Layout() {
     if (passwordLoading) return;
     setPasswordOpen(false);
     resetPasswordForm();
+    profileTrigger.current?.focus();
   };
 
   const handlePasswordSubmit = async (event) => {
@@ -153,31 +156,34 @@ export default function Layout() {
 
         <Sidebar
           usuario={usuario}
-          onLogout={handleLogout}
           menuOpen={menuOpen}
           setMenuOpen={setMenuOpen}
           isMobile={isMobile}
           collapsed={collapsed}
           setCollapsed={setCollapsed}
-          onChangeEmail={() => {
-            setEmailOpen(true);
-            if (isMobile) setMenuOpen(false);
-          }}
-          onChangePassword={() => {
-            setPasswordOpen(true);
-            if (isMobile) setMenuOpen(false);
-          }}
         />
 
         <main
           className="app-main"
           style={{
             marginLeft: sidebarWidth,
-            padding: isMobile ? "3.5rem 1rem 1.5rem" : "2rem",
+            padding: isMobile ? "0.85rem 1rem 1.5rem" : "2rem",
             transition: "margin 0.3s ease",
             minHeight: "100vh",
           }}
         >
+          {usuario && (
+            <header className="account-toolbar">
+              <ProfileMenu
+                key={usuario.id}
+                usuario={usuario}
+                triggerRef={profileTrigger}
+                onChangeEmail={() => setEmailOpen(true)}
+                onChangePassword={() => setPasswordOpen(true)}
+                onLogout={handleLogout}
+              />
+            </header>
+          )}
           <Outlet />
         </main>
 
@@ -208,13 +214,21 @@ export default function Layout() {
 
         {passwordOpen && (
           <div className="modal-backdrop">
-            <div className="card modal-card password-modal">
+            <div
+              className="card modal-card password-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="own-password-title"
+              onKeyDown={event => {
+                if (event.key === "Escape" && !passwordLoading) closePasswordModal();
+              }}
+            >
               <div className="password-modal-header">
                 <div className="password-modal-icon">
                   <KeyRound size={18} />
                 </div>
                 <div>
-                  <h2>Cambiar contraseña</h2>
+                  <h2 id="own-password-title">Cambiar contraseña</h2>
                   <p>Actualiza la contraseña de tu usuario.</p>
                 </div>
                 <button

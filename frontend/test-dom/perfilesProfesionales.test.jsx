@@ -63,6 +63,30 @@ test('listado y edición conservan cargo histórico sin exponer correo', async (
   expect(api.put.mock.calls[0][1]).not.toHaveProperty('password');
 });
 
+test('listado y asignación presentan los cargos por código sin renombrar cargos libres ni cambiar su ID', async () => {
+  const asignado = { ...target, cargo_nombre: 'Enfermera Profesional', cargo_codigo: 'EP' };
+  api.get.mockImplementation(async url => ({ data: url === '/usuarios' ? [asignado] : {
+    data: [
+      { id: 2, nombre: 'Médico/a', codigo: 'MED', activo: true },
+      { id: 3, nombre: 'Auxiliar de Enfermería', codigo: 'AE', activo: true },
+      { id: 4, nombre: 'Profesional de enfermería rural', codigo: null, activo: true },
+    ],
+    total: 3,
+  } }));
+  render(<Usuarios />);
+  expect(await screen.findByText('Enfermero profesional (inactivo)')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Acciones de Persona sintética' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Editar perfil' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Perfil del usuario' }));
+  const medico = await dialog.findByRole('option', { name: 'Médico' });
+  expect(medico.value).toBe('2');
+  expect(dialog.getByRole('option', { name: 'Auxiliar de enfermería' }).value).toBe('3');
+  expect(dialog.getByRole('option', { name: 'Profesional de enfermería rural' }).value).toBe('4');
+  expect(dialog.getByRole('option', { name: 'Enfermero profesional (inactivo, asignado)' }).value).toBe('1');
+  fireEvent.click(dialog.getByRole('button', { name: 'Guardar perfil' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/usuarios/4', { cargo_id: 1 }));
+});
+
 test('selectores recuperan todas las páginas activas y nunca ofrecen inactivos ajenos', async () => {
   api.get.mockImplementation(async (_url, { params }) => ({ data: params.pagina === 1
     ? { data: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, nombre: `Cargo ${i}`, activo: true })), total: 101 }
@@ -149,6 +173,16 @@ test('reactivación y fallo de carga de catálogos son recuperables', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Reactivar Inactivo' }));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/catalogos/cargos/7/reactivar'));
+});
+
+test('el catálogo presenta la denominación institucional y mantiene editable el nombre almacenado', async () => {
+  api.get.mockResolvedValue({ data: { data: [{ id: 7, nombre: 'Enfermera Profesional', codigo: 'EP', activo: true }], total: 1 } });
+  render(<CatalogoCargos onClose={vi.fn()} />);
+  await screen.findByText('Enfermero profesional');
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Enfermero profesional' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Editar cargo' }));
+  expect(dialog.getByLabelText('Nombre').value).toBe('Enfermera Profesional');
+  expect(dialog.getByLabelText('Código (opcional)').value).toBe('EP');
 });
 
 test.each([

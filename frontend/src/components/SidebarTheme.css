@@ -1,0 +1,93 @@
+.sidebar-theme-footer {
+  flex: none;
+  padding: 0.75rem 0.45rem max(1rem, env(safe-area-inset-bottom));
+  border-top: 1px solid #ffffff17;
+}
+
+.sidebar-theme-switch {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 12rem);
+  min-height: 42px;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 3px;
+  border: 1px solid #49606a;
+  border-radius: 999px;
+  background: #19333e;
+}
+
+.sidebar-theme-switch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / 2);
+  border-radius: 999px;
+  background: #27606a;
+  box-shadow: inset 0 0 0 1px #83bdc0, 0 1px 2px #071a2459;
+  transition: transform 180ms ease-out;
+  pointer-events: none;
+}
+
+.sidebar-theme-switch[data-theme="dark"]::before {
+  transform: translateX(100%);
+}
+
+.sidebar-theme-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.sidebar-theme-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.sidebar-theme-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  border-radius: 999px;
+  color: #c1d2d9;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: color 150ms ease;
+}
+
+.sidebar-theme-option:hover .sidebar-theme-segment,
+.sidebar-theme-option input:checked + .sidebar-theme-segment {
+  color: #f4ffff;
+}
+
+.sidebar-theme-option input:focus-visible + .sidebar-theme-segment {
+  outline: 2px solid #bbf3ef;
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-theme-switch::before,
+  .sidebar-theme-segment {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar-theme-option input:checked + .sidebar-theme-segment {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .sidebar-theme-option input:focus-visible + .sidebar-theme-segment {
+    outline: 2px dashed Highlight;
+    outline-offset: -2px;
+  }
+}

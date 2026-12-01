@@ -72,5 +72,6 @@ test('directorio y actualización administrativa mantienen la separación de cre
   assert.match(sql, /upper\(btrim\(c\.codigo\)\) IN \('MED', 'AE', 'EP'\)/);
   await usuarios.actualizar({ id: 44, nombreCompleto: 'Legado', activo: true, rol: 'personal_salud' }, db);
   assert.doesNotMatch(sql.split('WHERE id=$5')[0], /email|password/i);
+  assert.match(sql, /c\.codigo AS cargo_codigo/);
   assert.equal(values[4], 44);
 });
