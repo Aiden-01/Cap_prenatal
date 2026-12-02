@@ -31,10 +31,19 @@ producción.
 
 ## Integración y reglas de main
 
+El [PR #8](https://github.com/Aiden-01/Cap_prenatal/pull/8) permanece como
+borrador. En el [run inicial](https://github.com/Aiden-01/Cap_prenatal/actions/runs/46814831496)
+del head `86cea2cf2bfe0d4ef3e0985a4a6290a295304009`, el workflow definitivo
+`437884644` aprobó los cuatro checks con la GitHub App `15368`.
+`cap-ci-candidate` quedó omitido en el evento `pull_request`. El retiro del
+ensayo histórico elimina la emisión por push a la rama candidata y su
+excepción en el inspector. Los runs y paquetes de la fase 2 se conservan
+como evidencia histórica.
+
 1. Verificar el diff del PR, su SHA y los cuatro checks con origen GitHub
    Actions. Las comprobaciones del PR trabajan sobre su commit de prueba de
-   integración. Verificar nuevamente el head y la base antes de revisar;
-   si cambia cualquiera, esperar las comprobaciones del nuevo candidato.
+   integración. Verificar nuevamente el head y la base antes de revisar.
+   Si cambia cualquiera, esperar las comprobaciones del nuevo candidato.
 2. El propietario aprueba por separado la primera integración de CI. El
    workflow de main debe existir antes de que sus checks puedan vincularse
    efectivamente en un ruleset. Mantener el deploy detenido. Si ya existe
@@ -51,6 +60,13 @@ producción.
    las reglas por lectura y probar el rechazo de un control mediante un PR
    de ensayo sin fusionarlo. Mantener prohibidos force push, borrado y bypass
    de rutina.
+
+El orden de decisiones es validar el head del borrador, resolver quién
+revisará o aprobar el modo de propietario único, autorizar marcar el PR
+listo para revisión, autorizar su merge, verificar el primer candidato real
+de main y autorizar por separado la activación del ruleset. La promoción
+productiva requiere otra autorización. El SHA de un PR, incluso con todos
+los checks aprobados, queda fuera del conjunto de versiones promocionables.
 
 `.github/CODEOWNERS` señala las rutas sensibles y al propietario conocido.
 El conector que abre PR y los pushes observados usan `Aiden-01`. La API
@@ -89,7 +105,12 @@ El chequeo de política de correo de main y sus PR pasa a
 | Promotor local | Toma el lock central, verifica de nuevo el paquete y la autorización. Puede conmutar los componentes aprobados y reiniciar únicamente la API. Sin credenciales de escritura de GitHub |
 
 La política de root fija repo e ID institucional, `refs/heads/main`, ID del
-workflow, blob aprobado y checks. La atestación fija carpeta del workflow,
+workflow definitivo, blob aprobado y los cuatro checks más
+`cap-ci-candidate`. Para el primer piloto, al conciliar GitHub, registrar
+el ID efectivo del workflow y calcular su blob desde la punta aprobada de
+main con `git rev-parse <SHA>:.github/workflows/cap-release.yml`.
+El administrador de política debe verificar el
+archivo y autorizar el blob fuera de GitHub Actions. La atestación fija ruta del workflow,
 firmante GitHub-hosted, SHA fuente, digest del firmante y ref. El digest
 externo de GitHub, el del ZIP interno y los hashes por archivo se verifican
 por separado. Antes de preparar un piloto, actualizar la réplica de solo

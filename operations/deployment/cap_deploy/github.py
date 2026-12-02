@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -10,12 +9,12 @@ import stat
 import subprocess
 import tempfile
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import zipfile
 
 from .release import (
-    Approval, DIGEST, MAX_COMPRESSED, WORKFLOW_PATH,
+    Approval, BRANCH, DIGEST, MAX_COMPRESSED, WORKFLOW_PATH,
     Rejected, expect, object_json, require_sha,
 )
 
@@ -23,8 +22,7 @@ from .release import (
 API = "https://api.github.com"
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_ENVELOPE = MAX_COMPRESSED + 1024 * 1024
-LAB_BRANCH = "feature/cpren-cicd-autodeploy"
-LAB_WORKFLOW_PATH = ".github/workflows/cap-release-probe.yml"
+MAIN_BRANCH = BRANCH.removeprefix("refs/heads/")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -44,10 +42,9 @@ class Policy:
     workflow_id: int
     workflow_blob: str
     required_jobs: tuple
-    branch: str = "main"
 
     @classmethod
-    def read(cls, raw, *, allow_lab_probe=False):
+    def read(cls, raw):
         repo = raw.get("repository")
         expect(raw.get("schema") == 1 and isinstance(repo, str)
                and re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo)
@@ -60,18 +57,9 @@ class Policy:
         mandatory = {"cap-ci-backend", "cap-ci-frontend", "cap-ci-deployment",
                      "cap-ci-email-policy", "cap-ci-candidate"}
         expect(mandatory <= set(jobs), "missing-mandatory-github-jobs")
-        branch = raw.get("branch", "main")
-        expect(branch == "main" or (allow_lab_probe and branch == LAB_BRANCH), "untrusted-github-branch")
+        expect(raw.get("branch", MAIN_BRANCH) == MAIN_BRANCH, "untrusted-github-branch")
         return cls(repo, positive(raw.get("repository_id")), positive(raw.get("workflow_id")),
-                   require_sha(raw.get("workflow_blob")), tuple(jobs), branch)
-
-    @property
-    def ref(self):
-        return f"refs/heads/{self.branch}"
-
-    @property
-    def workflow_path(self):
-        return LAB_WORKFLOW_PATH if self.branch == LAB_BRANCH else WORKFLOW_PATH
+                   require_sha(raw.get("workflow_blob")), tuple(jobs))
 
 
 @dataclass(frozen=True)
@@ -93,21 +81,6 @@ def storage_url(value):
                )), "untrusted-artifact-redirect")
     except ValueError as error:
         raise Rejected("untrusted-artifact-redirect") from error
-    return value
-
-
-def lab_grant_url(value):
-    try:
-        part = urlsplit(value)
-        query = parse_qs(part.query, strict_parsing=True)
-        expect(part.scheme == "https" and part.port in (None, 443) and not part.username
-               and not part.password and not part.fragment
-               and re.fullmatch(r"sdmnt[a-z0-9]+\.oaiusercontent\.com", part.hostname or "")
-               and re.fullmatch(r"/files/[0-9a-f-]{36}/raw", part.path)
-               and query.get("sp") == ["r"] and len(query.get("sig", [])) == 1,
-               "untrusted-lab-download-grant")
-    except ValueError:
-        raise Rejected("untrusted-lab-download-grant") from None
     return value
 
 
@@ -144,12 +117,12 @@ class GitHub:
     def discover(self):
         repo = self.json(self.root)
         expect(repo.get("id") == self.policy.repository_id and repo.get("full_name") == self.policy.repository
-               and repo.get("default_branch") == "main", "github-repository-mismatch")
+               and repo.get("default_branch") == MAIN_BRANCH, "github-repository-mismatch")
         workflow = self.json(f"{self.root}/actions/workflows/{self.policy.workflow_id}")
         expect(workflow.get("id") == self.policy.workflow_id
-               and workflow.get("path") == self.policy.workflow_path and workflow.get("state") == "active",
+               and workflow.get("path") == WORKFLOW_PATH and workflow.get("state") == "active",
                "github-workflow-mismatch")
-        query = urlencode({"branch": self.policy.branch, "status": "success", "per_page": 20})
+        query = urlencode({"branch": MAIN_BRANCH, "status": "success", "per_page": 20})
         data = self.json(f"{self.root}/actions/workflows/{self.policy.workflow_id}/runs?{query}")
         runs = data.get("workflow_runs")
         expect(isinstance(runs, list) and len(runs) <= 20, "invalid-github-run-list")
@@ -167,16 +140,14 @@ class GitHub:
         expect(all(isinstance(r, dict) and r.get("id") == self.policy.repository_id
                    and r.get("full_name") == self.policy.repository for r in repos),
                "github-run-not-from-trusted-repository")
-        events = ("push",) if self.policy.branch == LAB_BRANCH else ("push", "workflow_dispatch")
-        path = self.policy.workflow_path
         expect(run.get("id") == run_id and run.get("workflow_id") == self.policy.workflow_id
-               and run.get("head_branch") == self.policy.branch and run.get("path") == path
-               and run.get("event") in events
+               and run.get("head_branch") == MAIN_BRANCH and run.get("path") == WORKFLOW_PATH
+               and run.get("event") in ("push", "workflow_dispatch")
                and run.get("status") == "completed" and run.get("conclusion") == "success",
                "github-run-not-approved")
         attempt = positive(run.get("run_attempt"))
-        blob = self.json(f"{self.root}/contents/{path}?ref={sha}")
-        expect(blob.get("type") == "file" and blob.get("path") == path
+        blob = self.json(f"{self.root}/contents/{WORKFLOW_PATH}?ref={sha}")
+        expect(blob.get("type") == "file" and blob.get("path") == WORKFLOW_PATH
                and blob.get("sha") == self.policy.workflow_blob, "github-workflow-blob-mismatch")
         jobs = self.json(f"{self.root}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
         names = {}
@@ -197,30 +168,26 @@ class GitHub:
         expect(isinstance(origin, dict) and origin.get("id") == run_id
                and origin.get("repository_id") == self.policy.repository_id
                and origin.get("head_repository_id") == self.policy.repository_id
-               and origin.get("head_sha") == sha and origin.get("head_branch") == self.policy.branch,
+               and origin.get("head_sha") == sha and origin.get("head_branch") == MAIN_BRANCH,
                "github-artifact-origin-mismatch")
         expect(isinstance(digest, str) and digest.startswith("sha256:")
                and DIGEST.fullmatch(digest[7:]), "github-artifact-digest-required")
         expect(positive(artifact.get("size_in_bytes")) <= MAX_ENVELOPE, "github-artifact-too-large")
         return Candidate(sha, run_id, attempt, positive(artifact.get("id")), digest[7:])
 
-    def download(self, candidate, directory, *, grant=None):
+    def download(self, candidate, directory):
         # GitHub sends a signed URL. Explicit redirect handling ensures the API
         # Authorization header is never sent to blob storage or a second hop.
         path = f"{self.root}/actions/artifacts/{candidate.artifact_id}/zip"
-        if grant is None:
-            try:
-                with self.opener.open(self.request(path), timeout=15):
-                    raise Rejected("github-artifact-redirect-required")
-            except HTTPError as redirect:
-                with redirect:
-                    expect(redirect.code in (302, 303), f"github-http-{redirect.code}")
-                    url = storage_url(redirect.headers.get("Location"))
-            except (TimeoutError, OSError):
-                raise Rejected("github-unavailable") from None
-        else:
-            expect(self.policy.branch == LAB_BRANCH, "lab-grant-outside-probe")
-            url = lab_grant_url(grant)
+        try:
+            with self.opener.open(self.request(path), timeout=15):
+                raise Rejected("github-artifact-redirect-required")
+        except HTTPError as redirect:
+            with redirect:
+                expect(redirect.code in (302, 303), f"github-http-{redirect.code}")
+                url = storage_url(redirect.headers.get("Location"))
+        except (TimeoutError, OSError):
+            raise Rejected("github-unavailable") from None
         directory = Path(directory).resolve(strict=True)
         with tempfile.TemporaryFile(dir=directory) as envelope:
             try:
@@ -246,20 +213,6 @@ class GitHub:
             return archive_path
 
 
-    def public_bundle(self, archive, destination):
-        with Path(archive).open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        evidence = self.json(f"{self.root}/attestations/sha256:{digest}")
-        entries = evidence.get("attestations")
-        expect(isinstance(entries, list) and 0 < len(entries) <= 30 and
-               all(isinstance(row, dict) and isinstance(row.get("bundle"), dict) for row in entries),
-               "github-attestation-unavailable")
-        with Path(destination).open("x", encoding="utf-8") as stream:
-            for row in entries:
-                print(json.dumps(row["bundle"]), file=stream)
-        return destination
-
-
 def complete_list(response, key):
     rows = response.get(key)
     expect(isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
@@ -278,19 +231,16 @@ def copy_checked(source, target, limit):
     return digest.hexdigest()
 
 
-def attest(policy, candidate, archive, token=None, *, bundle=None, trusted_root=None):
+def attest(policy, candidate, archive, token=None):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("GH_", "GITHUB_"))}
     env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
     if token:
         env["GH_TOKEN"] = token
     cmd = ["gh", "attestation", "verify", str(archive), "--repo", policy.repository,
-           "--signer-workflow", f"{policy.repository}/{policy.workflow_path}",
+           "--signer-workflow", f"{policy.repository}/{WORKFLOW_PATH}",
            "--signer-digest", candidate.sha,
-           "--source-ref", policy.ref, "--source-digest", candidate.sha,
+           "--source-ref", BRANCH, "--source-digest", candidate.sha,
            "--deny-self-hosted-runners"]
-    if bundle or trusted_root:
-        expect(policy.branch == LAB_BRANCH and bundle and trusted_root, "lab-bundle-outside-probe")
-        cmd.extend(("--bundle", str(bundle), "--custom-trusted-root", str(trusted_root)))
     try:
         result = subprocess.run(cmd, env=env, capture_output=True, timeout=45, check=False)
     except (OSError, subprocess.TimeoutExpired):
@@ -299,4 +249,4 @@ def attest(policy, candidate, archive, token=None, *, bundle=None, trusted_root=
     with Path(archive).open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     return Approval(candidate.sha, policy.repository, policy.workflow_blob, candidate.run_id,
-                    candidate.attempt, candidate.artifact_id, digest, policy.ref)
+                    candidate.attempt, candidate.artifact_id, digest, BRANCH)

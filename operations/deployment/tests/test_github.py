@@ -1,4 +1,5 @@
 import copy
+from dataclasses import replace
 import hashlib
 import io
 import json
@@ -10,10 +11,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 import zipfile
 
-from cap_deploy.github import (
-    LAB_BRANCH, LAB_WORKFLOW_PATH, Candidate, GitHub, Policy, attest, lab_grant_url, storage_url,
-)
-from cap_deploy.release import Checkout, Rejected, WORKFLOW_PATH
+from cap_deploy.github import Candidate, GitHub, Policy, attest, storage_url
+from cap_deploy.release import BRANCH, Checkout, Rejected, WORKFLOW_PATH
 
 
 SHA = "1" * 40
@@ -45,14 +44,13 @@ class GitHubTest(unittest.TestCase):
         self.blob = {"type": "file", "sha": BLOB, "path": WORKFLOW_PATH}
 
     def fake_json(self, path):
-        workflow_path = self.client.policy.workflow_path
-        query = urlencode({"branch": self.client.policy.branch, "status": "success", "per_page": 20})
+        query = urlencode({"branch": "main", "status": "success", "per_page": 20})
         map_ = {self.root: {**REPO, "default_branch": "main"},
-                self.root + "/actions/workflows/12": {"id": 12, "state": "active", "path": workflow_path},
+                self.root + "/actions/workflows/12": {"id": 12, "state": "active", "path": WORKFLOW_PATH},
                 self.root + "/actions/workflows/12/runs?" + query:
                     {"workflow_runs": [self.run]},
                 self.root + "/actions/runs/31": self.run,
-                self.root + f"/contents/{workflow_path}?ref={SHA}": self.blob,
+                self.root + f"/contents/{WORKFLOW_PATH}?ref={SHA}": self.blob,
                 self.root + "/actions/runs/31/attempts/2/jobs?per_page=100":
                     {"jobs": self.jobs, "total_count": len(self.jobs)},
                 self.root + "/actions/runs/31/artifacts?per_page=100":
@@ -66,30 +64,21 @@ class GitHubTest(unittest.TestCase):
             with self.assertRaisesRegex(Rejected, "github-sha-mismatch"):
                 self.client.inspect(31, "3" * 40)
 
-    def test_probe_policy_verifies_exact_branch_and_is_ineligible_to_publish(self):
-        probe = {"schema": 1, "repository": "fixture/cap", "repository_id": 9,
-                 "workflow_id": 12, "workflow_blob": BLOB, "required_jobs": JOBS, "branch": LAB_BRANCH}
+    def test_policy_and_run_are_restricted_to_main(self):
+        raw = {"schema": 1, "repository": "fixture/cap", "repository_id": 9,
+               "workflow_id": 12, "workflow_blob": BLOB, "required_jobs": JOBS, "branch": "feature/candidate"}
         with self.assertRaisesRegex(Rejected, "untrusted-github-branch"):
-            Policy.read(probe)
-        probe_policy = Policy.read(probe, allow_lab_probe=True)
-        self.client = GitHub(probe_policy)
+            Policy.read(raw)
         with patch.object(self.client, "json", side_effect=self.fake_json):
-            self.assertEqual(self.client.discover(), [31])
-            with self.assertRaisesRegex(Rejected, "github-run-not-approved"):
-                self.client.inspect(31)
-            self.run["head_branch"] = LAB_BRANCH
-            self.run["path"] = LAB_WORKFLOW_PATH
-            self.blob["path"] = LAB_WORKFLOW_PATH
-            self.artifact["workflow_run"]["head_branch"] = LAB_BRANCH
-            candidate = self.client.inspect(31, SHA)
-        with TemporaryDirectory() as root, patch("cap_deploy.github.subprocess.run") as run:
-            path = Path(root) / "cap.zip"
-            path.write_bytes(b"probe")
-            run.return_value.returncode = 0
-            proof = attest(probe_policy, candidate, path)
-            self.assertEqual(proof.source_ref, "refs/heads/" + LAB_BRANCH)
-            with self.assertRaisesRegex(Rejected, "release-source-ref-mismatch"):
-                Checkout(root).changes(SHA, SHA, proof)
+            for fields in ({"head_branch": "feature/candidate"}, {"event": "pull_request"},
+                           {"path": ".github/workflows/other.yml"}):
+                original = self.run.copy()
+                self.run.update(fields)
+                with self.subTest(fields=fields), self.assertRaisesRegex(Rejected, "github-run-not-approved"):
+                    self.client.inspect(31)
+                self.run = original
+            self.run["event"] = "workflow_dispatch"
+            self.assertEqual(self.client.inspect(31, SHA).sha, SHA)
 
     def test_workflow_file_and_required_jobs_cannot_be_substituted(self):
         with patch.object(self.client, "json", side_effect=self.fake_json):
@@ -153,22 +142,6 @@ class GitHubTest(unittest.TestCase):
             with self.assertRaisesRegex(Rejected, "github-unavailable"):
                 self.client.discover()
 
-    def test_delegated_grant_is_limited_to_read_only_lab_transport(self):
-        path = "/files/00000000-0000-0000-0000-000000000000/raw?sp=r&sig=fixture"
-        grant = "https://sdmnttest.oaiusercontent.com" + path
-        self.assertEqual(lab_grant_url(grant), grant)
-        for bad in (grant.replace("sp=r", "sp=rw"), grant.replace(".com/", ".com.example/"),
-                    grant.replace("/raw?", "/elsewhere?"), grant.replace("https:", "http:")):
-            with self.assertRaisesRegex(Rejected, "untrusted-lab-download-grant"):
-                lab_grant_url(bad)
-        with TemporaryDirectory() as root, self.assertRaisesRegex(Rejected, "lab-grant-outside-probe"):
-            self.client.download(Candidate(SHA, 31, 2, 64, "4" * 64), root, grant=grant)
-
-    def test_custom_trust_material_is_rejected_by_main_policy(self):
-        with self.assertRaisesRegex(Rejected, "lab-bundle-outside-probe"):
-            attest(policy(), Candidate(SHA, 31, 2, 64, "4" * 64), Path("synthetic.zip"),
-                   bundle="bundle.jsonl", trusted_root="trusted-root.jsonl")
-
     def test_attestation_cli_is_pinned_to_repo_workflow_ref_and_sha(self):
         candidate = Candidate(SHA, 31, 2, 64, "4" * 64)
         with TemporaryDirectory() as root, patch("cap_deploy.github.subprocess.run") as run:
@@ -182,10 +155,13 @@ class GitHubTest(unittest.TestCase):
             args = run.call_args.args[0]
             self.assertEqual(args[args.index("--signer-digest") + 1], SHA)
             self.assertEqual(args[args.index("--source-digest") + 1], SHA)
-            self.assertEqual(args[args.index("--source-ref") + 1], "refs/heads/main")
+            self.assertEqual(args[args.index("--source-ref") + 1], BRANCH)
             self.assertEqual(args[args.index("--signer-workflow") + 1], "fixture/cap/" + WORKFLOW_PATH)
             self.assertIn("--deny-self-hosted-runners", args)
             self.assertEqual(proof.run_id, 31)
+            self.assertEqual(proof.source_ref, BRANCH)
+            with self.assertRaisesRegex(Rejected, "release-source-ref-mismatch"):
+                Checkout(root).changes(SHA, SHA, replace(proof, source_ref="refs/heads/feature/candidate"))
 
 
 if __name__ == "__main__":

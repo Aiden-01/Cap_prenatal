@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from .engine import atomic_json, timestamp
-from .github import LAB_BRANCH, GitHub, Policy, attest
+from .github import GitHub, Policy, attest
 from .release import Rejected, expect, read_object, require_sha
 
 
@@ -16,31 +16,11 @@ CUSTODY = Path("/var/lib/cap-cicd-inspector")
 STOP = Path("/etc/cap-cicd-inspector/STOP")
 
 
-def trusted_file(path):
+def trusted_policy(path):
     path = Path(path)
     expect(path.is_file() and path.resolve() == path and path.stat().st_uid == 0
            and path.stat().st_mode & 0o022 == 0, "untrusted-inspector-policy-file")
-    return path
-
-
-def trusted_policy(path):
-    path = trusted_file(path)
-    raw = read_object(path)
-    if raw.get("branch", "main") == "main":
-        return Policy.read(raw)
-    boundary = Path("/etc/cap-cicd-lab")
-    expect(os.uname().nodename == "cpren140-lab" and boundary.is_file()
-           and not boundary.is_symlink() and boundary.stat().st_uid == 0
-           and boundary.stat().st_mode & 0o222 == 0
-           and boundary.read_text().strip() == "CPREN-140-ISOLATED-UBUNTU", "lab-branch-outside-cpren-lab")
-    return Policy.read(raw, allow_lab_probe=True)
-
-
-def lab_material(path, policy):
-    expect(policy.branch == LAB_BRANCH and path.parent == Path("/etc/cap-cicd-inspector")
-           and path.is_dir() and path.resolve() == path and path.stat().st_uid == 0
-           and path.stat().st_mode & 0o022 == 0, "untrusted-lab-material")
-    return [trusted_file(path / name) for name in ("grant", "trusted-root.jsonl")]
+    return Policy.read(read_object(path))
 
 
 def systemd_read_token():
@@ -55,17 +35,11 @@ def systemd_read_token():
     return token
 
 
-def production_token(policy, lab_inputs):
-    expect(policy.branch == "main" and not lab_inputs, "production-main-policy-required")
-    return systemd_read_token()
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--policy", type=Path, required=True)
     parser.add_argument("--sha", help="Inspect only this exact approved SHA")
     parser.add_argument("--stage-run", type=int, help="Explicitly stage a matching GitHub run")
-    parser.add_argument("--lab-material", type=Path, help="Lab-only download grant and offline verification inputs")
     parser.add_argument("--production-read-only", action="store_true",
                         help="Require a main policy and a systemd read credential")
     args = parser.parse_args(argv)
@@ -76,7 +50,7 @@ def main(argv=None):
         expect(os.name == "posix" and os.getuid() != 0, "inspector-requires-unprivileged-linux")
         policy = trusted_policy(args.policy)
         if args.production_read_only:
-            token = production_token(policy, args.lab_material)
+            token = systemd_read_token()
         else:
             token = os.environ.get("CAP_GITHUB_READ_TOKEN")
         github = GitHub(policy, token)
@@ -89,14 +63,8 @@ def main(argv=None):
                    and CUSTODY.stat().st_uid == os.getuid(), "invalid-inspector-spool")
             with tempfile.TemporaryDirectory(prefix="candidate-", dir=CUSTODY) as work:
                 temp = Path(work)
-                if args.lab_material:
-                    grant, root = lab_material(args.lab_material, policy)
-                    archive = github.download(candidate, temp, grant=grant.read_text().strip())
-                    bundle = github.public_bundle(archive, temp / "bundle.jsonl")
-                    proof = attest(policy, candidate, archive, bundle=bundle, trusted_root=root)
-                else:
-                    archive = github.download(candidate, temp)
-                    proof = attest(policy, candidate, archive, token)
+                archive = github.download(candidate, temp)
+                proof = attest(policy, candidate, archive, token)
                 atomic_json(temp / "inspection.json", {"verified_at": timestamp(), **vars(proof)})
                 expect(not STOP.exists() and not STOP.is_symlink(), "emergency-stop")
                 staged = CUSTODY / f"{proof.sha}-{proof.run_id}-{proof.attempt}"
@@ -105,8 +73,6 @@ def main(argv=None):
                 inbox.mkdir(mode=0o700)
                 archive.rename(inbox / archive.name)
                 (temp / "inspection.json").rename(inbox / "inspection.json")
-                if args.lab_material:
-                    bundle.rename(inbox / "bundle.jsonl")
                 inbox.rename(staged)
             print(json.dumps({"status": "verified-staged", "sha": candidate.sha,
                               "run": candidate.run_id, "attempt": candidate.attempt}))

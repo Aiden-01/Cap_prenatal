@@ -2,10 +2,12 @@
 
 ## Alcance
 
-El workflow `cap-release-probe.yml` solo se ejecuta por push a
-`feature/cpren-cicd-autodeploy` en el repositorio institucional. El job de
-candidato exige los cuatro checks anteriores y solo añade permisos de
-atestación e identidad OIDC en un runner administrado por GitHub.
+Registro histórico de la fase 2. El workflow de ensayo se ejecutaba por push
+a `feature/cpren-cicd-autodeploy` en el repositorio institucional. Su job
+de candidato exigía los cuatro checks anteriores y añadía permisos de
+atestación e identidad OIDC en un runner administrado por GitHub. El
+[commit de la fase 2](https://github.com/Aiden-01/Cap_prenatal/tree/8929c57a0155b65e76c305983b61cb3808e2966f)
+conserva el workflow y el adaptador de ensayo usados para reproducir la evidencia.
 
 El run [46809920303](https://github.com/Aiden-01/Cap_prenatal/actions/runs/46809920303)
 reveló que una suite React importa lógica de backend que usa Zod. El job de
@@ -25,12 +27,15 @@ autenticada del conector queda fuera de Ubuntu.
 
 ## Aislamiento y recuperación
 
-La política y los materiales se custodian bajo `/etc/cap-cicd-inspector/` por
-root. El transporte delegado solo está disponible para la ref de ensayo y en la
-VM con el marcador administrativo. La configuración de main conserva su
-workflow, ref y mecanismo de verificación. El ejecutor de publicación de
-ensayo verifica la atestación nuevamente y exige la punta de la rama candidata,
-ascendencia del SHA estable y cambios limitados a documentación y tooling.
+La política y los materiales del ensayo quedaron custodiados por root bajo
+`/etc/cap-cicd-inspector/`. El transporte delegado se limitó a la ref de
+ensayo en la VM con marcador administrativo. El ejecutor volvió a verificar
+la atestación y exigió la punta de la rama candidata, ascendencia del SHA
+estable y cambios limitados a documentación y herramientas de despliegue.
+El workflow y las excepciones de ensayo se retiraron tras validar los cuatro
+checks del [PR #8](https://github.com/Aiden-01/Cap_prenatal/pull/8). El inspector
+vigente admite únicamente el workflow definitivo en `refs/heads/main` y
+verifica la procedencia a través de GitHub.
 
 El sitio de ensayo tiene Nginx dedicado, PM2 con home separado y PostgreSQL
 sintético. La base se prepara una vez. Las publicaciones conservan el código

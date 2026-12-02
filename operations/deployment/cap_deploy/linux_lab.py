@@ -107,7 +107,7 @@ class LinuxLab:
 
     def __init__(self):
         assert_lab()
-        expect(self.root in (ROOT, ROOT / "probe") and self.root.resolve() == self.root
+        expect(self.root == ROOT and self.root.resolve() == self.root
                and self.root.is_dir() and self.root.stat().st_uid == os.getuid()
                and self.root.stat().st_dev == ROOT.stat().st_dev, "invalid-lab-root")
         self.live = self.root / "live"
