@@ -70,15 +70,19 @@ def sync_tree(directory):
         sync_directory(path)
 
 
-def http(path):
+def http(path, origin=ORIGIN, status=200):
     expect(path.startswith("/") and not path.startswith("//"), "invalid-lab-health-path")
     try:
-        with build_opener(NoRedirect).open(ORIGIN + path, timeout=5) as response:
-            expect(response.geturl() == ORIGIN + path and response.status == 200, "lab-http-unhealthy")
+        with build_opener(NoRedirect).open(origin + path, timeout=5) as response:
+            expect(response.geturl() == origin + path and response.status == status, "lab-http-unhealthy")
             data = response.read(MAX_COMPRESSED + 1)
             expect(len(data) <= MAX_COMPRESSED, "lab-response-too-large")
             return data
-    except (OSError, TimeoutError, HTTPError, URLError):
+    except HTTPError as error:
+        with error:
+            expect(error.geturl() == origin + path and error.code == status, "lab-http-unhealthy")
+        return b""
+    except (OSError, TimeoutError, URLError):
         raise Rejected("lab-http-unhealthy") from None
 
 
@@ -97,16 +101,23 @@ class Assets(HTMLParser):
 
 
 class LinuxLab:
+    root = ROOT
+    app = APP
+    origin = ORIGIN
+
     def __init__(self):
         assert_lab()
-        self.live = ROOT / "live"
-        self.releases = ROOT / "releases"
-        self.staging = ROOT / "staging"
-        self.logs = ROOT / "logs"
-        for path in (self.live, self.releases, self.staging, self.logs, ROOT / "archive"):
+        expect(self.root in (ROOT, ROOT / "probe") and self.root.resolve() == self.root
+               and self.root.is_dir() and self.root.stat().st_uid == os.getuid()
+               and self.root.stat().st_dev == ROOT.stat().st_dev, "invalid-lab-root")
+        self.live = self.root / "live"
+        self.releases = self.root / "releases"
+        self.staging = self.root / "staging"
+        self.logs = self.root / "logs"
+        for path in (self.live, self.releases, self.staging, self.logs, self.root / "archive"):
             expect(path.is_dir() and path.resolve() == path and path.stat().st_dev == ROOT.stat().st_dev,
                    "invalid-lab-layout")
-        self.state_file = ROOT / "state.json"
+        self.state_file = self.root / "state.json"
 
     def state(self):
         data = read_object(self.state_file)
@@ -126,11 +137,11 @@ class LinuxLab:
         return data
 
     def stopped(self):
-        path = ROOT / "STOP"
+        path = self.root / "STOP"
         return path.exists() or path.is_symlink()
 
     def pm2(self, *args):
-        env = {**os.environ, "PM2_HOME": str(ROOT / "pm2"), "PATH": "/opt/cpren-node/bin:/usr/bin:/bin"}
+        env = {**os.environ, "PM2_HOME": str(self.root / "pm2"), "PATH": "/opt/cpren-node/bin:/usr/bin:/bin"}
         try:
             result = subprocess.run([str(PM2), *args], env=env,
                                     capture_output=True, timeout=20, check=False)
@@ -140,7 +151,7 @@ class LinuxLab:
         return result.stdout
 
     def pm2_identity(self, online=True):
-        processes = [app for app in json.loads(self.pm2("jlist")) if app.get("name") == APP]
+        processes = [app for app in json.loads(self.pm2("jlist")) if app.get("name") == self.app]
         expect(len(processes) == 1, "lab-pm2-identity-mismatch")
         data = processes[0]["pm2_env"]
         expect(data.get("pm_cwd") == str(self.live / "backend") and
@@ -150,7 +161,7 @@ class LinuxLab:
 
     def restart_api(self):
         self.pm2_identity(online=False)
-        self.pm2("restart", APP)
+        self.pm2("restart", self.app)
 
     def verify_release(self, sha):
         package = self.releases / require_sha(sha)
@@ -166,7 +177,7 @@ class LinuxLab:
             try:
                 self.pm2_identity()
                 service = read_object(package / "backend/src/lab-service.json")
-                response = json.loads(http("/api/health"))
+                response = json.loads(http("/api/health", self.origin))
                 expect(response.get("status") == "ok" and response.get("fixture") == service.get("fixture")
                        and response.get("database") == "ok", "lab-api-version-or-database-mismatch")
                 return
@@ -178,13 +189,13 @@ class LinuxLab:
     def verify_live(self, sha):
         expected = self.verify_release(sha)
         expect(fingerprints(self.live) == expected, "lab-live-manifest-mismatch")
-        html = http("/").decode("utf-8")
+        html = http("/", self.origin).decode("utf-8")
         expect(hashlib.sha256(html.encode()).hexdigest() == expected.get("frontend/index.html"),
                "lab-served-index-mismatch")
         assets = Assets()
         assets.feed(html)
         for name in sorted(assets.files):
-            contents = http("/" + name)
+            contents = http("/" + name, self.origin)
             expect(hashlib.sha256(contents).hexdigest() == expected.get("frontend/" + name),
                    "lab-served-asset-mismatch")
         self.verify_api(self.releases / sha)
@@ -257,7 +268,7 @@ class LinuxLab:
             shutil.rmtree(path)
 
     def recover(self):
-        with (ROOT / "lock").open("r+b") as lock:
+        with (self.root / "lock").open("r+b") as lock:
             take_lock(lock)
             state = self.state()
             pending = state["pending"]
@@ -282,7 +293,7 @@ class LinuxLab:
         return trace
 
     def publish(self, checkout, approved, artifact, *, crash=False):
-        with (ROOT / "lock").open("r+b") as lock:
+        with (self.root / "lock").open("r+b") as lock:
             take_lock(lock)
             state = self.state()
             if state["pending"]:
@@ -302,7 +313,7 @@ class LinuxLab:
                 atomic_json(self.state_file, state)
                 return {"status": "no-publication"}
             self.verify_live(old)
-            expect(shutil.disk_usage(ROOT).free >= 512 * 1024 * 1024, "insufficient-lab-space")
+            expect(shutil.disk_usage(self.root).free >= 512 * 1024 * 1024, "insufficient-lab-space")
             trace = {"old": old, "target": target, "parts": parts, "steps": [],
                      "backup": f"releases/{old}", "run": approved.run_id, "attempt": approved.attempt}
             pending = {"old": old, "new": target, "parts": parts, "phase": "preparing"}

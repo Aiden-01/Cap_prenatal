@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import stat
 import subprocess
 import tempfile
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 import zipfile
 
@@ -92,6 +93,21 @@ def storage_url(value):
                )), "untrusted-artifact-redirect")
     except ValueError as error:
         raise Rejected("untrusted-artifact-redirect") from error
+    return value
+
+
+def lab_grant_url(value):
+    try:
+        part = urlsplit(value)
+        query = parse_qs(part.query, strict_parsing=True)
+        expect(part.scheme == "https" and part.port in (None, 443) and not part.username
+               and not part.password and not part.fragment
+               and re.fullmatch(r"sdmnt[a-z0-9]+\.oaiusercontent\.com", part.hostname or "")
+               and re.fullmatch(r"/files/[0-9a-f-]{36}/raw", part.path)
+               and query.get("sp") == ["r"] and len(query.get("sig", [])) == 1,
+               "untrusted-lab-download-grant")
+    except ValueError:
+        raise Rejected("untrusted-lab-download-grant") from None
     return value
 
 
@@ -188,19 +204,23 @@ class GitHub:
         expect(positive(artifact.get("size_in_bytes")) <= MAX_ENVELOPE, "github-artifact-too-large")
         return Candidate(sha, run_id, attempt, positive(artifact.get("id")), digest[7:])
 
-    def download(self, candidate, directory):
+    def download(self, candidate, directory, *, grant=None):
         # GitHub sends a signed URL. Explicit redirect handling ensures the API
         # Authorization header is never sent to blob storage or a second hop.
         path = f"{self.root}/actions/artifacts/{candidate.artifact_id}/zip"
-        try:
-            with self.opener.open(self.request(path), timeout=15):
-                raise Rejected("github-artifact-redirect-required")
-        except HTTPError as redirect:
-            with redirect:
-                expect(redirect.code in (302, 303), f"github-http-{redirect.code}")
-                url = storage_url(redirect.headers.get("Location"))
-        except (TimeoutError, OSError) as error:
-            raise Rejected("github-unavailable") from None
+        if grant is None:
+            try:
+                with self.opener.open(self.request(path), timeout=15):
+                    raise Rejected("github-artifact-redirect-required")
+            except HTTPError as redirect:
+                with redirect:
+                    expect(redirect.code in (302, 303), f"github-http-{redirect.code}")
+                    url = storage_url(redirect.headers.get("Location"))
+            except (TimeoutError, OSError):
+                raise Rejected("github-unavailable") from None
+        else:
+            expect(self.policy.branch == LAB_BRANCH, "lab-grant-outside-probe")
+            url = lab_grant_url(grant)
         directory = Path(directory).resolve(strict=True)
         with tempfile.TemporaryFile(dir=directory) as envelope:
             try:
@@ -226,6 +246,20 @@ class GitHub:
             return archive_path
 
 
+    def public_bundle(self, archive, destination):
+        with Path(archive).open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        evidence = self.json(f"{self.root}/attestations/sha256:{digest}")
+        entries = evidence.get("attestations")
+        expect(isinstance(entries, list) and 0 < len(entries) <= 30 and
+               all(isinstance(row, dict) and isinstance(row.get("bundle"), dict) for row in entries),
+               "github-attestation-unavailable")
+        with Path(destination).open("x", encoding="utf-8") as stream:
+            for row in entries:
+                print(json.dumps(row["bundle"]), file=stream)
+        return destination
+
+
 def complete_list(response, key):
     rows = response.get(key)
     expect(isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
@@ -244,7 +278,7 @@ def copy_checked(source, target, limit):
     return digest.hexdigest()
 
 
-def attest(policy, candidate, archive, token=None):
+def attest(policy, candidate, archive, token=None, *, bundle=None, trusted_root=None):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("GH_", "GITHUB_"))}
     env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
     if token:
@@ -254,6 +288,9 @@ def attest(policy, candidate, archive, token=None):
            "--signer-digest", candidate.sha,
            "--source-ref", policy.ref, "--source-digest", candidate.sha,
            "--deny-self-hosted-runners"]
+    if bundle or trusted_root:
+        expect(policy.branch == LAB_BRANCH and bundle and trusted_root, "lab-bundle-outside-probe")
+        cmd.extend(("--bundle", str(bundle), "--custom-trusted-root", str(trusted_root)))
     try:
         result = subprocess.run(cmd, env=env, capture_output=True, timeout=45, check=False)
     except (OSError, subprocess.TimeoutExpired):

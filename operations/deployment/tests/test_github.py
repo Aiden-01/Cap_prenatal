@@ -10,7 +10,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 import zipfile
 
-from cap_deploy.github import LAB_BRANCH, LAB_WORKFLOW_PATH, Candidate, GitHub, Policy, attest, storage_url
+from cap_deploy.github import (
+    LAB_BRANCH, LAB_WORKFLOW_PATH, Candidate, GitHub, Policy, attest, lab_grant_url, storage_url,
+)
 from cap_deploy.release import Checkout, Rejected, WORKFLOW_PATH
 
 
@@ -150,6 +152,22 @@ class GitHubTest(unittest.TestCase):
         with patch.object(self.client.opener, "open", side_effect=URLError("network unavailable")):
             with self.assertRaisesRegex(Rejected, "github-unavailable"):
                 self.client.discover()
+
+    def test_delegated_grant_is_limited_to_read_only_lab_transport(self):
+        path = "/files/00000000-0000-0000-0000-000000000000/raw?sp=r&sig=fixture"
+        grant = "https://sdmnttest.oaiusercontent.com" + path
+        self.assertEqual(lab_grant_url(grant), grant)
+        for bad in (grant.replace("sp=r", "sp=rw"), grant.replace(".com/", ".com.example/"),
+                    grant.replace("/raw?", "/elsewhere?"), grant.replace("https:", "http:")):
+            with self.assertRaisesRegex(Rejected, "untrusted-lab-download-grant"):
+                lab_grant_url(bad)
+        with TemporaryDirectory() as root, self.assertRaisesRegex(Rejected, "lab-grant-outside-probe"):
+            self.client.download(Candidate(SHA, 31, 2, 64, "4" * 64), root, grant=grant)
+
+    def test_custom_trust_material_is_rejected_by_main_policy(self):
+        with self.assertRaisesRegex(Rejected, "lab-bundle-outside-probe"):
+            attest(policy(), Candidate(SHA, 31, 2, 64, "4" * 64), Path("synthetic.zip"),
+                   bundle="bundle.jsonl", trusted_root="trusted-root.jsonl")
 
     def test_attestation_cli_is_pinned_to_repo_workflow_ref_and_sha(self):
         candidate = Candidate(SHA, 31, 2, 64, "4" * 64)
