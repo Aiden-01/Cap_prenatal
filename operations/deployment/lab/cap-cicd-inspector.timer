@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodic GitHub inspection in CAP Ubuntu lab
+ConditionHost=cpren140-lab
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*-*-* *:00/3:00
+AccuracySec=1s
+Unit=cap-cicd-inspector.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,9 @@
+# Referencia de .github/CODEOWNERS. Confirmar un revisor habilitado antes
+# de exigir aprobación independiente del propietario de estas rutas.
+/.github/ @Aiden-01
+/operations/deployment/ @Aiden-01
+/deploy/ @Aiden-01
+/backend/src/config/ @Aiden-01
+/backend/src/db/ @Aiden-01
+/backend/package-lock.json @Aiden-01
+/frontend/package-lock.json @Aiden-01

@@ -1,5 +1,11 @@
 name: n8n email sender policy
-on: [push, pull_request]
+on:
+  # cap-release.yml owns the equivalent check for main and its pull requests.
+  push:
+    branches-ignore: [main]
+    tags: ['**']
+  pull_request:
+    branches-ignore: [main]
 jobs:
   validate:
     runs-on: ubuntu-latest
