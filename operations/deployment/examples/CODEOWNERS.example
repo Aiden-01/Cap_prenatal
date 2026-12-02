@@ -1,8 +1,9 @@
-# Propuesta. Confirmar revisores efectivos antes de aplicar.
-# Publicar en .github/CODEOWNERS únicamente con autorización.
-# @Aiden-01 es el propietario observado. Se necesita un revisor habilitado
-# distinto del autor del PR y del último autor de un push.
-.github/ @Aiden-01
+# Referencia de .github/CODEOWNERS. Confirmar un revisor habilitado antes
+# de exigir aprobación independiente del propietario de estas rutas.
+/.github/ @Aiden-01
 /operations/deployment/ @Aiden-01
-/backend/src/db/ @Aiden-01
 /deploy/ @Aiden-01
+/backend/src/config/ @Aiden-01
+/backend/src/db/ @Aiden-01
+/backend/package-lock.json @Aiden-01
+/frontend/package-lock.json @Aiden-01

@@ -6,7 +6,9 @@ la [auditoría](../../docs/CPREN_140_AUDITORIA_CICD.md).
 La [fase 2](../../docs/CPREN_140_FASE2_LAB.md) añade el inspector GitHub y un
 adaptador nativo restringido al Ubuntu aislado. Los scripts de lab/ comprueban
 el marcador del invitado antes de aprovisionar o instalar unidades. Las
-plantillas productivas permanecen fuera de los workflows activos.
+plantillas de instalación permanecen separadas del workflow de CI.
+El [procedimiento de fase 3](../../docs/CPREN_140_FASE3_OPERACION.md) recoge
+la selección de Node 24.20.0, los controles de integración y el futuro piloto.
 
 ## Activación manual de ensayo
 
@@ -41,14 +43,14 @@ python -B -m unittest discover -s tests -v
 
 ## Artefactos
 
-examples/cap-release.yml.example es una plantilla inactiva. Hace checks por
-separado y propone un candidato firmado de main. cap_deploy.pack empaqueta el
+[cap-release.yml](../../.github/workflows/cap-release.yml) ejecuta los checks de PR
+y puede emitir artefactos únicamente para el SHA exacto de main. cap_deploy.pack empaqueta el
 frontend compilado y el backend fuente extraído del SHA, con lockfiles y
 manifiesto reproducible. La simulación solo acepta paquetes con modo simulation.
 `cap_deploy.agent` consulta metadatos de GitHub mediante HTTPS y exige una
 atestación SLSA antes de admitir staging. La publicación nativa en Ubuntu usa
-un adaptador separado y una autoridad de firma de laboratorio. La aceptación
-del candidato de GitHub por la cadena completa está pendiente del ensayo remoto.
+un adaptador separado. El [ensayo remoto](../../docs/CPREN_140_VALIDACION_REMOTA.md)
+validó la cadena del candidato real de la rama controlada de fase 2.
 
 examples/cap-release-inspect.service.example muestra inspección de ensayo sin
 red, con repositorio de réplica y evidencia sintética de lectura. No incluye

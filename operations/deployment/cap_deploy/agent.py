@@ -43,12 +43,31 @@ def lab_material(path, policy):
     return [trusted_file(path / name) for name in ("grant", "trusted-root.jsonl")]
 
 
+def systemd_read_token():
+    directory = Path(os.environ.get("CREDENTIALS_DIRECTORY", ""))
+    path = directory / "github-read-token"
+    expect(directory.is_absolute() and path.resolve() == path and path.is_file()
+           and path.stat().st_mode & 0o022 == 0 and 0 < path.stat().st_size <= 4096,
+           "unavailable-systemd-read-credential")
+    token = path.read_text(encoding="utf-8").strip()
+    expect(token and all(c.isascii() and (c.isalnum() or c == "_") for c in token),
+           "invalid-systemd-read-credential")
+    return token
+
+
+def production_token(policy, lab_inputs):
+    expect(policy.branch == "main" and not lab_inputs, "production-main-policy-required")
+    return systemd_read_token()
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--policy", type=Path, required=True)
     parser.add_argument("--sha", help="Inspect only this exact approved SHA")
     parser.add_argument("--stage-run", type=int, help="Explicitly stage a matching GitHub run")
     parser.add_argument("--lab-material", type=Path, help="Lab-only download grant and offline verification inputs")
+    parser.add_argument("--production-read-only", action="store_true",
+                        help="Require a main policy and a systemd read credential")
     args = parser.parse_args(argv)
     try:
         if STOP.exists() or STOP.is_symlink():
@@ -56,7 +75,10 @@ def main(argv=None):
             return 0
         expect(os.name == "posix" and os.getuid() != 0, "inspector-requires-unprivileged-linux")
         policy = trusted_policy(args.policy)
-        token = os.environ.get("CAP_GITHUB_READ_TOKEN")
+        if args.production_read_only:
+            token = production_token(policy, args.lab_material)
+        else:
+            token = os.environ.get("CAP_GITHUB_READ_TOKEN")
         github = GitHub(policy, token)
         run_ids = github.discover()
         if args.stage_run is not None:

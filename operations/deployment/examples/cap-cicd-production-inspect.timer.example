@@ -1,0 +1,10 @@
+[Unit]
+Description=CAP Prenatal read-only inspection schedule
+ConditionPathExists=!/etc/cap-cicd-inspector/STOP
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Unit=cap-cicd-production-inspect.service
+
+[Install]
+WantedBy=timers.target

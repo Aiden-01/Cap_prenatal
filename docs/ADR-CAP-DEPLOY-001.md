@@ -25,6 +25,16 @@ Medir tamaño real y cuotas antes del piloto. Consultar [protecciones de ramas](
 [entornos](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 y [atestaciones](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
+## Decisión de runtime en la fase 3
+
+Seleccionar Node 24.20.0 para CAP tras las pruebas de lockfiles, backend,
+frontend, Chromium con sandbox, PM2, publicación y recuperación en Ubuntu.
+Node 22.23.5 conserva el carácter de referencia del ensayo anterior. La
+actualización futura de CAP será una ventana separada del primer piloto.
+n8n continuará con su ruta de runtime independiente. El procedimiento y
+la secuencia para aplicar las reglas se documentan en
+[Integración, instalación y primer piloto](CPREN_140_FASE3_OPERACION.md).
+
 ## Cadena de confianza
 
 1. Proteger main con PR, revisión, checks de origen exigido, bloqueo de force
