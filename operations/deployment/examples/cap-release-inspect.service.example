@@ -1,0 +1,24 @@
+# Modelo sin instalación. Ejecuta únicamente dry-run sobre una réplica sintética de integración.
+[Unit]
+Description=CAP Prenatal inspección de ensayo
+ConditionPathExists=!/etc/cap-deploy/STOP
+
+[Service]
+Type=oneshot
+User=cap-deploy-inspect
+Group=cap-deploy-inspect
+EnvironmentFile=/etc/cap-deploy/inspection.env
+WorkingDirectory=/opt/cap-deploy/operations/deployment
+ExecStart=/usr/bin/python3 -B -m cap_deploy dry-run --sandbox /var/lib/cap-deploy-inspection/sandbox --checkout /var/lib/cap-deploy-inspection/repository --policy /etc/cap-deploy/synthetic-policy.json --approval /var/lib/cap-deploy-inspection/approval.json --sha ${CAP_TARGET_SHA}
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=45
