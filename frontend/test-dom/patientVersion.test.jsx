@@ -111,7 +111,7 @@ test('conflicto conserva borrador, enfoca explicación, confirma recarga y enví
   api.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'PATIENT_VERSION_CONFLICT' } } });
   mount(); await ready(); editPhone('22222222'); finish();
   const heading = await screen.findByRole('heading', { name: /El expediente cambió/ });
-  assert.ok(document.activeElement === heading);
+  await waitFor(() => assert.ok(document.activeElement === heading));
   assert.equal(toast.mock.calls.length, 0);
   assert.equal(screen.getByRole('button', { name: /Guardar cambios/ }).disabled, true);
   // Cambiar de paso permite revisar/copiar el borrador sin guardarlo sobre datos ajenos.

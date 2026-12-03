@@ -2,7 +2,8 @@
 
 ## Runtime validado
 
-CAP Prenatal adopta Node 24.20.0 como objetivo. Node 22.23.5 queda como
+CAP Prenatal usa Node 24.23.0 (Krypton LTS) como objetivo de validación.
+Node 24.20.0 corresponde a los ensayos históricos descritos abajo. Node 22.23.5 queda como
 referencia de fase 2 y para reproducir sus artefactos. La instalación del
 runtime, el entorno de PM2 y Chromium de CAP tienen rutas explícitas e
 independientes del runtime de n8n. Node 24 prolonga el soporte hasta abril de
@@ -187,7 +188,7 @@ que deben confirmarse en el preflight de ese día.
 
 | Orden | Acción y condición de avance |
 | --- | --- |
-| 1. Ventanas separadas | En una ventana previa y autorizada, probar y configurar Node 24.20.0 en prefijo dedicado para CAP. Verificar checksum oficial, lockfiles, dependencias nativas y Chromium. Reiniciar solo `cap-prenatal-api` usando el binario explícito. Validar PM2, API, PDF y regresiones. Mantener el plan de retorno al binario anterior. Cerrar esa ventana antes del primer corte automatizado |
+| 1. Ventanas separadas | En una ventana previa y autorizada, probar y configurar Node 24.23.0 o el parche posterior aprobado en un prefijo dedicado para CAP. Verificar firma y checksum oficiales, lockfiles, dependencias nativas y Chromium. Reiniciar solo `cap-prenatal-api` usando el binario explícito. Validar PM2, API, PDF y regresiones. Mantener el plan de retorno al binario anterior. Cerrar esa ventana antes del primer corte automatizado |
 | 2. Selección | El SHA exacto se fija después del merge autorizado, del run de main y de la aprobación de promoción. No reutilizar el SHA de la rama de ensayo. Preferir un primer candidato de frontend con backend y esquema compatibles. Confirmar checkout y SHA activo real, cinco gates, procedencia, tamaño y ventana de 14 días del ZIP |
 | 3. Controles previos | Validar salud, TLS, recursos, servicios, permisos, espacio e inodos, PM2 y runtimes separados. Leer la huella esperada de PostgreSQL y verificar que no existan migraciones. Mantener STOP hasta que el operador autorice la etapa manual. Resolver divergencias, journal pendiente y reglas sin comprobar antes de continuar |
 | 4. Respaldo | Identificar el estable anterior en la custodia CPREN-131. Generar un paquete recuperable de los componentes a modificar, verificar SHA-256 y realizar un ensayo de restauración aislado. Verificar espacio disponible para el corte, los dos estados y el rollback. Evitar migraciones en la primera entrega |

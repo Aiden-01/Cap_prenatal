@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,8 @@ API = "https://api.github.com"
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_ENVELOPE = MAX_COMPRESSED + 1024 * 1024
 MAIN_BRANCH = BRANCH.removeprefix("refs/heads/")
+OIDC_ISSUER = "https://token.actions.githubusercontent.com"
+PROVENANCE = "https://slsa.dev/provenance/v1"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -233,20 +236,57 @@ def copy_checked(source, target, limit):
 
 def attest(policy, candidate, archive, token=None):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("GH_", "GITHUB_"))}
-    env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
+    env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
+    repo_uri = f"https://github.com/{policy.repository}"
+    # Require a version with the fixed literal SAN check.
+    try:
+        version = subprocess.run(["gh", "--version"], env=env, capture_output=True,
+                                 timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Rejected("github-attestation-verifier-unavailable") from None
+    match = re.match(rb"gh version (\d{1,3})\.(\d{1,3})\.(\d{1,3})(?: |\r?\n|$)",
+                     version.stdout[:64])
+    expect(version.returncode == 0 and match and tuple(map(int, match.groups())) >= (2, 106, 0),
+           "github-attestation-verifier-version")
+    version_label = ".".join(str(int(part)) for part in match.groups())
     if token:
-        env["GH_TOKEN"] = token
+        env = {**env, "GH_TOKEN": token}
     cmd = ["gh", "attestation", "verify", str(archive), "--repo", policy.repository,
-           "--signer-workflow", f"{policy.repository}/{WORKFLOW_PATH}",
+           "--cert-identity", f"{repo_uri}/{WORKFLOW_PATH}@{BRANCH}",
+           "--cert-oidc-issuer", OIDC_ISSUER, "--predicate-type", PROVENANCE,
            "--signer-digest", candidate.sha,
            "--source-ref", BRANCH, "--source-digest", candidate.sha,
-           "--deny-self-hosted-runners"]
+           "--deny-self-hosted-runners", "--format", "json"]
     try:
         result = subprocess.run(cmd, env=env, capture_output=True, timeout=45, check=False)
     except (OSError, subprocess.TimeoutExpired):
         raise Rejected("github-attestation-verifier-unavailable") from None
-    expect(result.returncode == 0, "github-attestation-rejected")
+    if result.returncode != 0:
+        # Keep credentials, remote content and untrusted terminal escapes out of logs.
+        reason = "sigstore" if b'Error: verifying with issuer "sigstore.dev"' in result.stderr[:4096] else "verify"
+        raise Rejected(f"github-attestation-rejected-{reason}-gh-{version_label}-exit-{result.returncode}")
+    invocation = f"{repo_uri}/actions/runs/{candidate.run_id}/attempts/{candidate.attempt}"
+    verify_attestation_invocation(result.stdout, str(policy.repository_id), invocation)
     with Path(archive).open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     return Approval(candidate.sha, policy.repository, policy.workflow_blob, candidate.run_id,
                     candidate.attempt, candidate.artifact_id, digest, BRANCH)
+
+
+def verify_attestation_invocation(payload, repository_id, invocation):
+    invalid = "invalid-github-attestation-result"
+    expect(len(payload) <= MAX_RESPONSE, invalid)
+    try:
+        rows = json.loads(payload)
+    except (ValueError, RecursionError):
+        raise Rejected(invalid) from None
+    expect(isinstance(rows, list) and bool(rows), invalid)
+    for row in rows:
+        try:
+            certificate = row["verificationResult"]["signature"]["certificate"]
+            if (certificate["sourceRepositoryIdentifier"] == repository_id
+                    and certificate["runInvocationURI"] == invocation):
+                return
+        except (KeyError, TypeError):
+            raise Rejected(invalid) from None
+    raise Rejected("github-attestation-invocation-mismatch")
