@@ -12,7 +12,7 @@ import sys
 import tempfile
 from urllib.request import Request, build_opener
 
-from .github import API, NoRedirect, positive
+from .github import API, NoRedirect, positive, valid_bearer_token
 from .release import Rejected, expect, object_json
 
 
@@ -53,8 +53,7 @@ def installation_token(opener, installation_id, jwt, now):
     body = json.dumps({"repository_ids": [REPOSITORY_ID], "permissions": PERMISSIONS}).encode("ascii")
     issued = api_json(opener, f"/app/installations/{installation_id}/access_tokens", jwt, body)
     token = issued.get("token")
-    expect(isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9._~+/-]{1,1024}={0,2}", token),
-           "invalid-app-installation-token")
+    expect(valid_bearer_token(token), "invalid-app-installation-token")
     expect(issued.get("permissions") == PERMISSIONS, "unexpected-app-permissions")
     expires = datetime.fromisoformat(issued["expires_at"])
     expect(expires.tzinfo is not None and timedelta(minutes=5) <= expires - now <= timedelta(minutes=65),

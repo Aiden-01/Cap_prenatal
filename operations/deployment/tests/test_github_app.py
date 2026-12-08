@@ -9,7 +9,7 @@ from cap_deploy.release import Rejected
 
 
 NOW = datetime(2026, 12, 2, tzinfo=timezone.utc)
-TOKEN = "synthetic-installation-token"
+TOKEN = "synthetic.installation-token"
 
 
 class GitHubAppTest(unittest.TestCase):
@@ -31,6 +31,8 @@ class GitHubAppTest(unittest.TestCase):
 
     def test_issuer_rejects_expired_broad_scope_and_write_permissions(self):
         cases = [
+            ({**self.token, "token": "synthetic\nInjected: value"}, self.scope,
+             "invalid-app-installation-token"),
             ({**self.token, "expires_at": "2026-12-01T23:59:00Z"}, self.scope, "invalid-app-token-expiry"),
             ({**self.token, "permissions": {**PERMISSIONS, "actions": "write"}}, self.scope,
              "unexpected-app-permissions"),

@@ -26,6 +26,12 @@ MAX_ENVELOPE = MAX_COMPRESSED + 1024 * 1024
 MAIN_BRANCH = BRANCH.removeprefix("refs/heads/")
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 PROVENANCE = "https://slsa.dev/provenance/v1"
+BEARER_TOKEN = re.compile(r"[A-Za-z0-9._~+/-]{1,1024}={0,2}")
+
+
+def valid_bearer_token(value):
+    """Check bounded HTTP Bearer syntax while leaving the token opaque."""
+    return isinstance(value, str) and BEARER_TOKEN.fullmatch(value) is not None
 
 
 class NoRedirect(HTTPRedirectHandler):
