@@ -5,6 +5,7 @@ import {
   Baby, Phone
 } from "lucide-react";
 import api from "../api/axios";
+import { listarCasosMpPendientes, SEGUIMIENTO_MP_ACTUALIZADO } from "../api/seguimientoMp";
 import { useAuth } from "../hooks/useAuth";
 import { ACCESS, accessIdentity, availableModules, canAccess, hasPermission } from "../utils/accessRules";
 import DashboardMapSummary from "../components/DashboardMapSummary";
@@ -12,6 +13,7 @@ import { getErrorMessage } from "../utils/errorMessage";
 import { getMissingAppointmentTabState } from "../utils/missingAppointmentQueue";
 import AppointmentCalendar from "../components/AppointmentCalendar";
 import MissingAppointmentQueue from "../components/MissingAppointmentQueue";
+import CasosMpPendientes from "../components/CasosMpPendientes";
 import { formatClinicalDate, parseClinicalDate } from "../utils/gestationalAge";
 import { getGuatemalaDateInputValue } from "../utils/guatemalaTime";
 
@@ -24,6 +26,9 @@ const COLOR_VARIANTS = {
 };
 
 const MS_DAY = 86400000;
+const LIMITE_CASOS_MP = 20;
+const INTERVALO_CASOS_MP = 30_000;
+const LISTADO_MP_INICIAL = { casos: [], total: 0, pagina: 1, loading: false, error: "" };
 
 function StatCard({ label, value, variant = "primary", Icon, onClick, sublabel }) {
   const isEmpty = Number(value ?? 0) === 0;
@@ -193,12 +198,20 @@ function DashboardContent({ usuario }) {
   const [sinProximaCita, setSinProximaCita] = useState([]);
   const [loadingSinCita, setLoadingSinCita] = useState(true);
   const [sinCitaError,   setSinCitaError]   = useState("");
+  const [casosMp, setCasosMp] = useState(LISTADO_MP_INICIAL);
   const sinCitaRequestRef = useRef(null);
+  const mpRequestRef = useRef(null);
+  const mpPaginaRef = useRef(1);
+  const mpPanelRef = useRef(null);
+  const mpTabRef = useRef(null);
+  const citasTabRef = useRef(null);
+  const devolverFocoMpRef = useRef(false);
   const dashboardMountedRef = useRef(true);
 
   const navigate = useNavigate();
   const mesActual = new Date().toLocaleDateString("es-GT", { month: "long" });
   const canViewAppointments = canAccess(usuario, ACCESS.patients);
+  const canViewMp = canViewAppointments && hasPermission(usuario, "seguimiento_mp.ver");
   const canViewReports = canAccess(usuario, ACCESS.reports);
   const canViewMap = canAccess(usuario, ACCESS.riskMap);
   const canRegisterPatient = !canViewAppointments && canAccess(usuario, ACCESS.newPatient);
@@ -300,6 +313,78 @@ function DashboardContent({ usuario }) {
     };
   }, [canViewAppointments, loadMissingAppointments]);
 
+  const loadMpPendientes = useCallback(async function cargar(pagina = 1, forzar = false) {
+    if (!canViewMp || !dashboardMountedRef.current) return;
+    if (!forzar && mpRequestRef.current?.pagina === pagina) return;
+
+    mpRequestRef.current?.controller.abort();
+    const controller = new AbortController();
+    mpRequestRef.current = { pagina, controller };
+    mpPaginaRef.current = pagina;
+    setCasosMp(actual => ({ ...actual, loading: true, error: "" }));
+
+    function retirarTabMp() {
+      const foco = document.activeElement;
+      devolverFocoMpRef.current = mpTabRef.current === foco || Boolean(mpPanelRef.current?.contains(foco));
+      setTabActiva(actual => actual === "mp" ? "citas" : actual);
+    }
+
+    try {
+      const respuesta = await listarCasosMpPendientes({ pagina, limite: LIMITE_CASOS_MP, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const { casos, total } = respuesta ?? {};
+      if (!Number.isInteger(total) || total < 0 || !Array.isArray(casos)) throw new Error("Respuesta de seguimiento MP inválida");
+
+      const ultimaPagina = Math.ceil(total / LIMITE_CASOS_MP);
+      if (total > 0 && pagina > ultimaPagina) {
+        await cargar(ultimaPagina);
+        return;
+      }
+      if (total === 0) {
+        mpPaginaRef.current = 1;
+        retirarTabMp();
+      }
+      setCasosMp({ casos, total, pagina, loading: false, error: "" });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      mpPaginaRef.current = 1;
+      retirarTabMp();
+      setCasosMp({
+        ...LISTADO_MP_INICIAL,
+        error: error?.response?.status === 403 ? "permiso" : "consulta",
+      });
+    } finally {
+      if (mpRequestRef.current?.controller === controller) mpRequestRef.current = null;
+    }
+  }, [canViewMp]);
+
+  useEffect(() => {
+    if (!canViewMp) return undefined;
+    const frame = requestAnimationFrame(() => loadMpPendientes());
+    const recargarAlVolver = () => {
+      if (document.visibilityState === "visible") loadMpPendientes(mpPaginaRef.current);
+    };
+    const recargarTrasGuardado = () => loadMpPendientes(mpPaginaRef.current, true);
+    document.addEventListener("visibilitychange", recargarAlVolver);
+    window.addEventListener("focus", recargarAlVolver);
+    window.addEventListener(SEGUIMIENTO_MP_ACTUALIZADO, recargarTrasGuardado);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", recargarAlVolver);
+      window.removeEventListener("focus", recargarAlVolver);
+      window.removeEventListener(SEGUIMIENTO_MP_ACTUALIZADO, recargarTrasGuardado);
+      mpRequestRef.current?.controller.abort();
+      mpRequestRef.current = null;
+    };
+  }, [canViewMp, loadMpPendientes]);
+
+  useEffect(() => {
+    if (casosMp.total === 0 && devolverFocoMpRef.current) {
+      devolverFocoMpRef.current = false;
+      citasTabRef.current?.focus();
+    }
+  }, [casosMp.total]);
+
   const fmtFecha = (d) => {
     const iso = String(d || "").slice(0, 10);
     return iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-GT") : "—";
@@ -327,8 +412,19 @@ function DashboardContent({ usuario }) {
       label: `Sin control (${sinControl.length})`,
       alert: sinControl.length > 0,
     },
-  ].filter(tab => ['citas', 'sincita'].includes(tab.id) ? canViewAppointments : canViewReports);
+    ...(canViewMp && casosMp.total > 0
+      ? [{ id: "mp", label: "Casos MP pendientes", count: casosMp.total }]
+      : []),
+  ].filter(tab => ['citas', 'sincita', 'mp'].includes(tab.id) ? canViewAppointments : canViewReports);
   const activeTab = TABS.some(tab => tab.id === tabActiva) ? tabActiva : TABS[0]?.id;
+
+  useEffect(() => {
+    if (activeTab !== "mp") return undefined;
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === "visible") loadMpPendientes(mpPaginaRef.current);
+    }, INTERVALO_CASOS_MP);
+    return () => window.clearInterval(intervalo);
+  }, [activeTab, loadMpPendientes]);
 
   return (
     <div className="dashboard-page">
@@ -404,10 +500,26 @@ function DashboardContent({ usuario }) {
       )}
 
       {TABS.length > 0 && <div>
+            {canViewMp && casosMp.error && (
+              <div className="dashboard-load-error" role="alert">
+                {casosMp.error === "permiso" ? (
+                  <span>No tienes permiso para consultar los casos MP pendientes.</span>
+                ) : (
+                  <>
+                    <span>No se pudieron consultar los casos MP pendientes.</span>
+                    <button type="button" className="btn-secondary" onClick={() => loadMpPendientes()}>Reintentar</button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="content-tabs">
               {TABS.map((t) => (
                 <button
                   key={t.id}
+                  ref={t.id === "citas" ? citasTabRef : t.id === "mp" ? mpTabRef : undefined}
+                  type="button"
+                  aria-pressed={activeTab === t.id}
+                  aria-label={t.count ? `${t.label} (${t.count})` : undefined}
                   onClick={() => {
                     setTabActiva(t.id);
                     if (t.id === "sincita" && canViewAppointments) loadMissingAppointments();
@@ -415,6 +527,7 @@ function DashboardContent({ usuario }) {
                   className={`content-tab ${activeTab === t.id ? "is-active" : ""}`}
                 >
                   {t.label}
+                  {t.count ? <span className="badge badge-yellow mp-tab-count" aria-hidden="true">{t.count}</span> : null}
                   {t.alert && (
                     <span style={{
                       width: 7,
@@ -442,6 +555,18 @@ function DashboardContent({ usuario }) {
             )}
 
             {alertErrors[activeTab] && <div role="alert" className="dashboard-load-error">{alertErrors[activeTab]}</div>}
+
+            {activeTab === "mp" && (
+              <CasosMpPendientes
+                casos={casosMp.casos}
+                total={casosMp.total}
+                pagina={casosMp.pagina}
+                limite={LIMITE_CASOS_MP}
+                loading={casosMp.loading}
+                onPage={loadMpPendientes}
+                panelRef={mpPanelRef}
+              />
+            )}
 
             {activeTab === "parto" && !alertErrors.parto && (
               <SeccionTabla

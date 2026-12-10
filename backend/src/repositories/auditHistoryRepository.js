@@ -12,7 +12,7 @@ function createAuditHistoryRepository({ db = pool } = {}) {
     async listar(filters, cursor) {
       const params = [MODULES, ENTITIES];
       const bind = (value) => { params.push(value); return `$${params.length}`; };
-      const where = [];
+      const where = [`ae.modulo IS DISTINCT FROM 'seguimiento_mp'`];
       if (filters.tipo) where.push(`ae.accion = ${bind(filters.tipo)}`);
       if (filters.usuario_id) where.push(`ae.usuario_id = ${bind(filters.usuario_id)}::integer`);
       if (filters.modulo) where.push(`ae.modulo = ${bind(filters.modulo)}`);

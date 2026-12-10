@@ -14,11 +14,15 @@ const {
   PREFIJOS_CLINICOS, filtrarPermisosAutomaticos,
 } = require('../src/security/clinicalPermissions');
 
+const patronesPermisosExplicitos = [...PREFIJOS_CLINICOS, 'seguimiento_mp.'].map(prefijo => `${prefijo}%`);
+
 test('permisos clínicos exactos; toda variante futura de estos módulos queda fuera de defaults', () => {
   assert.equal(PERMISOS_CLINICOS.length, 10);
   assert.equal(new Set(PERMISOS_CLINICOS).size, 10);
   const anteriores = ['auditoria.ver', 'controles.ver_vih', 'pacientes.ver', PERMISO_GESTION_CATALOGOS];
-  assert.deepEqual(filtrarPermisosAutomaticos([...anteriores, ...PERMISOS_CLINICOS, 'ordenes_medicas.futuro']), anteriores);
+  assert.deepEqual(filtrarPermisosAutomaticos([
+    ...anteriores, ...PERMISOS_CLINICOS, 'ordenes_medicas.futuro', 'seguimiento_mp.ver', 'seguimiento_mp.futuro',
+  ]), anteriores);
   for (const rol of ['admin', 'personal_salud', 'desconocido']) {
     assert.deepEqual(filtrarPermisosAutomaticos(permisosRepository.codigosPorRol(rol)), permisosRepository.codigosPorRol(rol));
   }
@@ -26,29 +30,32 @@ test('permisos clínicos exactos; toda variante futura de estos módulos queda f
   assert.equal(permisosRepository.codigosPorRol('personal_salud').includes(PERMISO_GESTION_CATALOGOS), false);
 });
 
-test('alta director filtra namespaces clínicos en SQL sin alterar los permisos vigentes', async () => {
+test('alta director excluye permisos clínicos y MP de la asignación automática', async () => {
   const calls = [];
   await permisosRepository.asignarPermisosIniciales({ usuarioId: 12, rol: 'director', otorgadoPor: 7 }, {
     query: async (sql, params) => { calls.push({ sql, params }); return { rows: [] }; },
   });
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /WHERE NOT \(p\.codigo LIKE ANY\(\$3::text\[\]\)\)/);
-  assert.deepEqual(calls[0].params, [12, 7, PREFIJOS_CLINICOS.map(prefijo => `${prefijo}%`)]);
+  assert.deepEqual(calls[0].params, [12, 7, patronesPermisosExplicitos]);
   for (const rol of ['admin', 'personal_salud']) {
     calls.length = 0;
     await permisosRepository.asignarPermisosIniciales({ usuarioId: 12, rol }, {
       query: async (sql, params) => { calls.push({ sql, params }); return { rows: [] }; },
     });
     assert.equal(calls[0].params[2].some(codigo => PERMISOS_CLINICOS.includes(codigo)), false);
+    assert.equal(calls[0].params[2].some(codigo => codigo.startsWith('seguimiento_mp.')), false);
   }
 });
 
-test('reemplazo de permisos por rol director excluye clínicos incluso si están en el catálogo', async () => {
+test('reemplazo por rol director excluye permisos clínicos y MP incluso si están en el catálogo', async () => {
   const previous = { query: appPool.query, connect: appPool.connect };
   let assigned;
   const query = async (sql, params) => {
     if (sql.includes('SELECT id, codigo, descripcion, categoria FROM permisos')) {
-      return { rows: [...PERMISOS_CLINICOS, 'ordenes_medicas.futura', 'controles.ver_vih', PERMISO_GESTION_CATALOGOS]
+      return { rows: [
+        ...PERMISOS_CLINICOS, 'ordenes_medicas.futura', 'seguimiento_mp.ver', 'controles.ver_vih', PERMISO_GESTION_CATALOGOS,
+      ]
         .map(codigo => ({ codigo })) };
     }
     if (sql.includes('INSERT INTO usuario_permisos')) assigned = params[1];
@@ -62,7 +69,7 @@ test('reemplazo de permisos por rol director excluye clínicos incluso si están
   } finally { appPool.query = previous.query; appPool.connect = previous.connect; }
 });
 
-test('seed repetido después de ampliar catálogo tampoco concede facultades clínicas al director', async () => {
+test('seed repetido excluye permisos clínicos y MP de las concesiones al director', async () => {
   const calls = [];
   const db = {
     connect: async () => ({ query: async (sql, params) => {
@@ -78,7 +85,7 @@ test('seed repetido después de ampliar catálogo tampoco concede facultades cl�
   } });
   const assignment = calls.find(call => call.sql.includes('INSERT INTO usuario_permisos'));
   assert.match(assignment.sql, /r\.nombre = 'director' AND NOT \(p\.codigo LIKE ANY\(\$1::text\[\]\)\)/);
-  assert.deepEqual(assignment.params, [PREFIJOS_CLINICOS.map(prefijo => `${prefijo}%`)]);
+  assert.deepEqual(assignment.params, [patronesPermisosExplicitos]);
   assert.match(assignment.sql, /catalogos_profesionales\.gestionar/);
 });
 

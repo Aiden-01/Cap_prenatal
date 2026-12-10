@@ -20,6 +20,7 @@ const {
   pacienteUpdateSchema,
   pacienteListQuerySchema,
   embarazoBodySchema,
+  nuevoEmbarazoBodySchema,
 } = require('../validations/pacientes.schemas');
 
 // Sub-routers
@@ -42,7 +43,7 @@ router.get('/:id', verificarPermiso('pacientes.ver'), validateParams(pacienteRoo
 router.put('/:id', verificarPermiso('pacientes.editar'), validateParams(pacienteRootIdParam), validateBody(pacienteUpdateSchema), actualizar);
 router.get('/:id/expediente', verificarPermiso('pacientes.ver'), validateParams(pacienteRootIdParam), expedienteCompleto);
 router.get('/:id/completitud', verificarPermiso('pacientes.ver'), validateParams(pacienteRootIdParam), completitudExpediente);
-router.post('/:id/embarazos', verificarPermiso('pacientes.editar'), validateParams(pacienteRootIdParam), validateBody(embarazoBodySchema), nuevoEmbarazo);
+router.post('/:id/embarazos', verificarPermiso('pacientes.editar'), validateParams(pacienteRootIdParam), validateBody(nuevoEmbarazoBodySchema), nuevoEmbarazo);
 router.post('/:id/embarazo/puerperio', verificarPermiso('pacientes.editar'), validateParams(pacienteRootIdParam), validateBody(embarazoBodySchema), pasarAPuerperio);
 router.post('/:id/embarazo/cerrar', verificarPermiso('pacientes.editar'), validateParams(pacienteRootIdParam), validateBody(embarazoBodySchema), cerrarEmbarazo);
 

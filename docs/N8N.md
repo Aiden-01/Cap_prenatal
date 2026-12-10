@@ -8,7 +8,7 @@ las automatizaciones de CAP Prenatal. La operación diaria está en
 
 ## Estado de los artefactos versionados
 
-Los seis workflows Resend de `n8n/workflows/` están versionados con
+Los ocho workflows Resend de `n8n/workflows/` están versionados con
 `active=false`, sin credenciales ni destinatarios reales. Los Compose fijan n8n
 `2.34.4` y `n8n-nodes-resend@2.8.0`. La presencia de estos archivos no confirma
 el estado de una instancia local ni la entrega de correo.
@@ -21,6 +21,8 @@ el estado de una instancia local ni la entrega de correo.
 | Seguimiento semanal de inasistencias | Lunes 08:00 | Termina sin enviar | Resend, tabla HTML |
 | Seguimiento oportuno Tdap de El Chal | Lunes 08:00 | Termina sin enviar | Resend, XLSX si hay datos |
 | Watchdog semanal de calidad de datos | Lunes 08:00 | Termina sin enviar | Resend, resumen agregado |
+| Monitoreo de respaldos externos | Cada cinco minutos | Termina sin enviar | Resend, alerta técnica |
+| Seguimiento institucional MP | Cada minuto | Termina sin enviar | Resend, aviso interno sin adjunto |
 
 Todos usan `America/Guatemala`. Activar un workflow es una decisión operativa
 separada de importarlo o probar nodos individuales.
@@ -89,6 +91,10 @@ El opt-in local admite únicamente `127.0.0.1/32` y/o `::1/128`. JWT, cookies,
 CSRF, `Authorization`, query strings y `X-Forwarded-For` no sustituyen estos
 controles. La ruta legacy `/api/automatizaciones/proximas-citas` permanece
 retirada y responde `404`.
+
+Seguimiento MP exige su propia credencial `HTTP Header Auth` con el mismo
+nombre de cabecera y una clave independiente. Su habilitación, hashes, origen
+y límite viven bajo `N8N_MP_*`. [Preparación del seguimiento MP](SEGUIMIENTO_INSTITUCIONAL_MP.md).
 
 ## API interna
 
@@ -555,7 +561,7 @@ archivo del repositorio.
 
 ## Persistencia, retención y privacidad
 
-Los seis JSON Resend fijan:
+Los JSON Resend fijan:
 
 ```text
 saveDataSuccessExecution=none
@@ -580,9 +586,9 @@ No copiar a Git:
 
 ## Resend y artefacto SMTP heredado
 
-Los workflows Resend usan el nodo `n8n-nodes-resend.resend`, salvo el de Tdap,
-que envía mediante `POST https://api.resend.com/emails` tras convertir el XLSX
-a base64. El archivo
+Los workflows Resend usan el nodo `n8n-nodes-resend.resend`. Tdap y seguimiento
+MP usan `POST https://api.resend.com/emails`. Tdap adjunta su XLSX en base64 y
+seguimiento MP usa un mensaje genérico sin adjunto. El archivo
 `n8n/workflows/proximas-citas-v1.json` conserva un diseño endurecido de 40
 nodos con `n8n-nodes-base.emailSend`; no está cargado en la instancia local y
 no es el camino operativo actual. Se mantiene como artefacto heredado cubierto
@@ -606,8 +612,8 @@ Antes de publicar:
 4. importar los JSON y confirmar `active=false`;
 5. asignar Header Auth y Resend sin pegar secretos en nodos o variables de
    proyecto;
-6. sustituir `.invalid` por el remitente verificado y el destinatario
-   institucional aprobado;
+6. verificar el remitente preparado y el destinatario institucional aprobado.
+   Seguimiento MP obtiene el destinatario de la configuración del backend;
 7. confirmar red privada hacia Express y egress HTTPS limitado a Resend;
 8. probar con payload sintético, rama vacía, idempotencia y un XLSX no clínico;
 9. revisar retención, concurrencia, monitoreo de fallos y política de adjuntos;

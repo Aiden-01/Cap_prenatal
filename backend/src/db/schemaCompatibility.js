@@ -38,6 +38,8 @@ const REQUIRED_MIGRATIONS = Object.freeze([
   '033_normalizar_comunidad_paciente.sql',
   '034_recuperacion_password.sql',
   '035_cambio_correo_titular.sql',
+  '036_seguimiento_institucional_mp.sql',
+  '037_despachos_seguimiento_mp.sql',
 ]);
 const REQUIRED_MIGRATION = REQUIRED_MIGRATIONS[0];
 const MIGRATION_COMMAND = 'npm run db:migrate';
@@ -89,7 +91,7 @@ async function queryMigrationRegistry(db, requiredMigrations) {
     );
     if (relationRows[0]?.migration_registry === null) {
       throw new SchemaCompatibilityError(migrationInstruction(
-        'El backend requiere el registro schema_migrations y las migraciones 008 a 035.'
+        'El backend requiere el registro schema_migrations y las migraciones 008 a 037.'
       ));
     }
 
@@ -143,7 +145,7 @@ async function assertSchemaCompatible(
       ? `Migraciones pendientes o incompatibles: ${pendingOrModified.join(', ')}.`
       : 'El registro schema_migrations es incompatible.';
     throw new SchemaCompatibilityError(migrationInstruction(
-      `El backend requiere las migraciones 008 a 035 aplicadas con su checksum versionado. ${detail}`
+      `El backend requiere las migraciones 008 a 037 aplicadas con su checksum versionado. ${detail}`
     ));
   }
 }

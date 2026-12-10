@@ -28,6 +28,8 @@ const { createAccountEmailService } = require('./services/accountEmailService');
 const { accountEmailDeliveryPath, createAccountEmailTransport } = require('./services/accountEmailTransport');
 const usuariosRoutes = require('./routes/usuarios');
 const pacientesRoutes = require('./routes/pacientes');
+const { createSeguimientoMpRouter } = require('./routes/seguimientoMp');
+const { createSeguimientoMpAutomationRouter } = require('./routes/seguimientoMpAutomation');
 const citasCalendarioRoutes = require('./routes/citasCalendario');
 const reportesRoutes = require('./routes/reportes');
 const permisosRoutes = require('./routes/permisos');
@@ -53,6 +55,9 @@ const allowedOrigins = config.frontendOrigins;
 const automatizacionesRoutes = createAutomatizacionesRouter({
   config: config.automation,
 });
+if (config.seguimientoMpAutomation.errorVariable) {
+  console.warn('Canal de automatización MP deshabilitado por configuración:', config.seguimientoMpAutomation.errorVariable);
+}
 
 function isAllowedDevOrigin(origin) {
   if (config.nodeEnv === 'production') return false;
@@ -80,6 +85,9 @@ function isAllowedOrigin(origin) {
 
 app.use(helmet({
   crossOriginResourcePolicy: false,
+}));
+app.use('/api/automatizaciones/seguimiento-mp', createSeguimientoMpAutomationRouter({
+  config: config.seguimientoMpAutomation,
 }));
 app.use(
   '/api/automatizaciones',
@@ -110,6 +118,7 @@ app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/permisos', permisosRoutes);
 app.use('/api/auditoria', auditoriaRoutes);
 app.use('/api/pacientes', pacientesRoutes);
+app.use('/api/seguimiento-mp', createSeguimientoMpRouter());
 app.use('/api/citas', citasCalendarioRoutes);
 app.use('/api/reportes', reportesRoutes);
 app.use('/api/mapa', mapaRoutes);

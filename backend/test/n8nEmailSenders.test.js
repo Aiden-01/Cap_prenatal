@@ -4,18 +4,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
-const { policy, applyEmailPolicy, mailNodes, validateDirectory } = require('../../scripts/n8n-email-policy');
+const { policy, applyEmailPolicy, mailNodes, validateDirectory, MP_WORKFLOW } = require('../../scripts/n8n-email-policy');
 const { renderWorkflow } = require('../../scripts/render-n8n-workflows');
 const root = path.resolve(__dirname, '../..');
 const directory = path.join(root, 'n8n/workflows');
 const read = filename => JSON.parse(fs.readFileSync(path.join(directory, filename), 'utf8'));
 const baseline = '7722601d20bbd09584f8c4577b5e9cbe79c3398e';
 
-test('inventario completo: seis institucionales y un técnico', () => {
+test('inventario completo: seis institucionales y dos de sistema', () => {
   assert.equal(policy.identities.CLINICAL_INSTITUTIONAL.from, 'CAP Prenatal <citas@notificaciones.hercor-nexus.com>');
   assert.equal(policy.identities.TECHNICAL.from, 'CAP Prenatal - Sistema <sistema@notificaciones.hercor-nexus.com>');
   assert.equal(Object.values(policy.workflows).filter(c => c === 'CLINICAL_INSTITUTIONAL').length, 6);
-  assert.equal(Object.values(policy.workflows).filter(c => c === 'TECHNICAL').length, 1);
+  assert.equal(Object.values(policy.workflows).filter(c => c === 'TECHNICAL').length, 2);
   validateDirectory(directory);
 });
 
@@ -43,9 +43,11 @@ for (const [filename, category] of Object.entries(policy.workflows)) {
       assert.ok(names.has(source));
       for (const branches of Object.values(outputs)) for (const branch of branches) for (const edge of branch) assert.ok(names.has(edge.node));
     }
-    const previous = JSON.parse(cp.execFileSync('git', ['show', `${baseline}:n8n/workflows/${filename}`], { cwd: root, encoding: 'utf8' }));
-    const strip = w => { for (const n of mailNodes(w)) delete n.parameters.from; return w; };
-    assert.deepEqual(strip(structuredClone(input)), strip(previous));
+    if (filename !== MP_WORKFLOW) {
+      const previous = JSON.parse(cp.execFileSync('git', ['show', `${baseline}:n8n/workflows/${filename}`], { cwd: root, encoding: 'utf8' }));
+      const strip = w => { for (const n of mailNodes(w)) delete n.parameters.from; return w; };
+      assert.deepEqual(strip(structuredClone(input)), strip(previous));
+    }
     for (const bad of ['CAP Prenatal <otro@evil.test>', policy.identities[category === 'TECHNICAL' ? 'CLINICAL_INSTITUTIONAL' : 'TECHNICAL'].from]) {
       const changed = structuredClone(input);
       const p = mailNodes(changed)[0].parameters;
@@ -78,10 +80,10 @@ test('nuevo correo sin categoría y HTTP con remitente ambiguo se rechazan', () 
   }
 });
 
-test('CLI production-host genera siete JSON sin secretos ni cambios de agenda', () => {
+test('CLI production-host genera ocho JSON sin secretos ni cambios de agenda', () => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^CAP_.*RECIPIENT$/.test(key)));
   const output = cp.execFileSync(process.execPath, ['scripts/render-n8n-workflows.js', 'production-host'], { cwd: root, env, encoding: 'utf8' });
-  assert.match(output, /Preparados 7 workflows/);
+  assert.match(output, /Preparados 8 workflows/);
   for (const filename of Object.keys(policy.workflows)) {
     const generated = JSON.parse(fs.readFileSync(path.join(root, 'n8n/generated/production-host', filename)));
     assert.deepEqual(generated, renderWorkflow(read(filename), filename, 'production-host'));

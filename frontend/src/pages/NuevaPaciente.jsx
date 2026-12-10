@@ -4,8 +4,9 @@ import { useMemo } from "react";
 import { createContext, useContext } from "react";
 import { useEffect } from "react";
 import api from "../api/axios";
+import { notificarSeguimientoMpActualizado, obtenerSeguimientosMp } from "../api/seguimientoMp";
 import { useAuth } from "../hooks/useAuth";
-import { ACCESS, canAccess } from "../utils/accessRules";
+import { ACCESS, accessIdentity, canAccess, hasPermission } from "../utils/accessRules";
 import { useGlobalToast } from "../context/ToastContext";
 import {
   Building2, User, Heart, Baby, ShieldAlert, CheckCircle,
@@ -18,6 +19,9 @@ import { captureFormField, patientFieldId } from "../utils/chatbotFocusedField";
 import { ESTABLECIMIENTO_CATALOGS, ESTABLECIMIENTO_DEFAULTS } from "../utils/establecimientoCatalogs";
 import PatientVersionConflict from "../components/PatientVersionConflict";
 import { normalizeClinicalDate } from "../utils/riskAgeRules";
+import { getGuatemalaDateInputValue } from "../utils/guatemalaTime";
+import { crearDecisionSeguimientoMp, evaluarEdadInstitucional } from "../utils/seguimientoMpEdad";
+import { CamposVerificacionEdadMp, ModalVerificacionEdadMp } from "../components/VerificacionEdadMp";
 
 const FormErrorContext = createContext({
   fieldError: () => "",
@@ -574,6 +578,7 @@ const INIT = {
   // Datos personales
   nombres: "", apellidos: "",
   fecha_nacimiento: "", edad_manual: "", edad_calculada: "", rango_edad: "",
+  procedencia_fecha_nacimiento: "desconocida",
   clasificacion_alfa_beta: "",
   domicilio: "", municipio: "El Chal", territorio: "",
   sector: "", comunidad: "", comunidad_id: null, telefono: "",
@@ -718,11 +723,48 @@ export default function NuevaPaciente() {
   const [comunidadesLoading, setComunidadesLoading] = useState(true);
   const [comunidadesError, setComunidadesError] = useState("");
   const [modoLibreElChal, setModoLibreElChal] = useState(false);
+  const [edadMpEditada, setEdadMpEditada] = useState(false);
+  const [fechaCaptacionMp, setFechaCaptacionMp] = useState("");
+  const [decisionEdadMp, setDecisionEdadMp] = useState(null);
+  const [renapMp, setRenapMp] = useState(null);
+  const [contextoMp, setContextoMp] = useState(null);
+  const [revisionMp, setRevisionMp] = useState(0);
   const cuiInputRef           = useRef(null);
+  const fechaNacimientoRef = useRef(null);
+  const fechaCaptacionMpRef = useRef(null);
+  const campoOrigenMp = useRef(null);
   const formularioOriginal = useRef(null);
   const navigate              = useNavigate();
   const toast                 = useGlobalToast();
   const editando              = Boolean(id);
+  const puedeVerMp = canViewPatients && hasPermission(usuario, "seguimiento_mp.ver");
+  const puedeAtestiguarMp = puedeVerMp && hasPermission(usuario, "seguimiento_mp.confirmar");
+  const identidadMp = accessIdentity(usuario);
+  const contextoClaveMp = JSON.stringify([id, identidadMp, revisionMp]);
+  const contextoVigenteMp = contextoMp?.clave === contextoClaveMp ? contextoMp : null;
+  const casoMp = contextoVigenteMp?.caso;
+  const puedeGuardarMp = !editando || Boolean(contextoVigenteMp?.embarazoActivo && !contextoVigenteMp.error
+    && !casoMp?.invalidado_en && casoMp?.estado_verificacion !== "confirmada");
+  const captacionMp = casoMp?.fecha_captacion ? normalizeClinicalDate(casoMp.fecha_captacion) || "" : fechaCaptacionMp;
+  const hoyGuatemalaMp = getGuatemalaDateInputValue();
+  const evidenciaMp = {
+    fechaNacimiento: form.fecha_nacimiento,
+    procedencia: form.procedencia_fecha_nacimiento,
+    fechaCaptacion: captacionMp,
+    hoyGuatemala: hoyGuatemalaMp,
+  };
+  const evaluacionCaptacionMp = evaluarEdadInstitucional(evidenciaMp);
+  const captacionInvalidaMp = Boolean(captacionMp) && evaluacionCaptacionMp.resultado === "fecha_invalida";
+  const evaluacionEdadMp = captacionInvalidaMp && !casoMp?.fecha_captacion
+    ? evaluarEdadInstitucional({ ...evidenciaMp, fechaCaptacion: "" })
+    : evaluacionCaptacionMp;
+  const avisoEdadMp = edadMpEditada && evaluacionEdadMp.resultado === "bajo_umbral";
+  const claveEdadMp = JSON.stringify([
+    id, identidadMp, form.fecha_nacimiento, form.procedencia_fecha_nacimiento, captacionMp || hoyGuatemalaMp,
+  ]);
+  const edadMpCorrecta = decisionEdadMp?.clave === claveEdadMp && decisionEdadMp.correcta;
+  const renapMpConfirmado = renapMp === claveEdadMp;
+  const abrirModalEdadMp = step === 1 && avisoEdadMp && decisionEdadMp?.clave !== claveEdadMp;
   const chatbotForm = editando ? "editar_paciente" : "nueva_paciente";
   useEffect(() => () => setFocusedField(null), [step, location.key, setFocusedField]);
   const fieldErrors           = useFieldErrors(FIELD_LABELS, inferPacienteFieldErrors);
@@ -824,6 +866,7 @@ export default function NuevaPaciente() {
       ...data,
       ...valoresEstablecimiento,
       fecha_nacimiento: fechaNacimiento,
+      procedencia_fecha_nacimiento: data.procedencia_fecha_nacimiento || "desconocida",
       edad_manual: data.edad_manual ?? edadDesdeFecha.anios,
       edad_calculada: data.edad_calculada ?? edadDesdeFecha.texto,
       fur: normalizeClinicalDate(data.fur) || "",
@@ -837,6 +880,11 @@ export default function NuevaPaciente() {
     };
     formularioOriginal.current = loadedForm;
     setForm(loadedForm);
+    setEdadMpEditada(false);
+    setFechaCaptacionMp("");
+    setDecisionEdadMp(null);
+    setRenapMp(null);
+    setContextoMp(null);
   }, []);
 
   useEffect(() => {
@@ -851,6 +899,30 @@ export default function NuevaPaciente() {
     return () => { alive = false; };
   }, [editando, id, toast, aplicarPaciente]);
 
+  useEffect(() => {
+    if (!editando || !edadMpEditada) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    // El resumen de completitud identifica el embarazo activo sin cargar su ficha clínica.
+    Promise.all([
+      api.get(`/pacientes/${id}/completitud`, { signal }).catch((error) => {
+        if (error?.response?.status === 404) return { data: null };
+        throw error;
+      }),
+      puedeVerMp ? obtenerSeguimientosMp(id, { signal }) : Promise.resolve([]),
+    ]).then(([{ data }, casos]) => {
+      if (signal.aborted) return;
+      const embarazoActivo = data?.embarazo_id;
+      const caso = embarazoActivo
+        ? casos.find((seguimiento) => String(seguimiento.embarazo_id) === String(embarazoActivo))
+        : null;
+      setContextoMp({ clave: contextoClaveMp, embarazoActivo, caso });
+    }).catch(() => {
+      if (!signal.aborted) setContextoMp({ clave: contextoClaveMp, error: true });
+    });
+    return () => controller.abort();
+  }, [editando, edadMpEditada, id, puedeVerMp, contextoClaveMp]);
+
   const clasificarEdad = (edad) => {
     if (edad === "" || edad === null || edad === undefined) return "";
     if (edad < 14) return "menor_14";
@@ -860,19 +932,29 @@ export default function NuevaPaciente() {
   };
 
   const fechaDesdeEdad = (edad) => {
-    if (edad === "" || edad === null || edad === undefined) return "";
-    const hoy = new Date();
-    const fecha = new Date(hoy.getFullYear() - Number(edad), hoy.getMonth(), hoy.getDate());
+    if (!Number.isInteger(edad) || edad < 10 || edad > 60) return "";
+    const [anio, mes, dia] = getGuatemalaDateInputValue().split("-").map(Number);
+    const ultimoDia = new Date(Date.UTC(anio - edad, mes, 0)).getUTCDate();
+    const fecha = new Date(Date.UTC(anio - edad, mes - 1, Math.min(dia, ultimoDia)));
     return fecha.toISOString().split("T")[0];
+  };
+
+  const reiniciarDecisionMp = () => {
+    setEdadMpEditada(true);
+    setDecisionEdadMp(null);
+    setRenapMp(null);
   };
 
   const handleFechaNacimiento = (val) => {
     const edad = calcularEdad(val);
+    campoOrigenMp.current = fechaNacimientoRef.current;
+    reiniciarDecisionMp();
     fieldErrors.clearFieldError("fecha_nacimiento");
     fieldErrors.clearFieldError("edad_manual");
     setForm((f) => ({
       ...f,
       fecha_nacimiento: val,
+      procedencia_fecha_nacimiento: val ? "exacta_declarada" : "desconocida",
       edad_manual: edad.anios,
       edad_calculada: edad.texto,
       rango_edad: clasificarEdad(edad.anios),
@@ -883,6 +965,7 @@ export default function NuevaPaciente() {
     const edad = val === "" ? "" : Number(val);
     const fecha = fechaDesdeEdad(edad);
     const edadCalculada = calcularEdad(fecha);
+    reiniciarDecisionMp();
 
     fieldErrors.clearFieldError("edad_manual");
     fieldErrors.clearFieldError("fecha_nacimiento");
@@ -890,9 +973,21 @@ export default function NuevaPaciente() {
       ...f,
       edad_manual: edad,
       fecha_nacimiento: fecha,
+      procedencia_fecha_nacimiento: edad === "" ? "desconocida" : "estimada",
       edad_calculada: edadCalculada.texto,
       rango_edad: clasificarEdad(edad),
     }));
+  };
+
+  const handleFechaCaptacionMp = (fecha) => {
+    campoOrigenMp.current = fechaCaptacionMpRef.current;
+    reiniciarDecisionMp();
+    setFechaCaptacionMp(fecha);
+  };
+
+  const confirmarEdadMp = (correcta) => {
+    setDecisionEdadMp({ clave: claveEdadMp, correcta });
+    setRenapMp(null);
   };
 
   // FPP automática al ingresar FUR
@@ -958,11 +1053,34 @@ export default function NuevaPaciente() {
         // La FPP puede haberse corregido manualmente: enviarla junto a una FUR
         // modificada evita que el backend la recalcule por omisión.
         if (Object.hasOwn(payload, "fur")) payload.fpp = form.fpp || calcularFppDesdeFur(form.fur);
+        if (form.procedencia_fecha_nacimiento === "exacta_declarada"
+          && (Object.hasOwn(payload, "fecha_nacimiento") || Object.hasOwn(payload, "procedencia_fecha_nacimiento"))) {
+          payload.fecha_nacimiento = form.fecha_nacimiento;
+          payload.procedencia_fecha_nacimiento = form.procedencia_fecha_nacimiento;
+        }
+      }
+
+      if ((!editando || edadMpEditada) && puedeGuardarMp) {
+        const decision = crearDecisionSeguimientoMp({
+          version: casoMp?.version ?? 0,
+          fechaCaptacion: captacionInvalidaMp ? "" : captacionMp,
+          renapConfirmado: renapMpConfirmado,
+          fueRevisada: edadMpCorrecta,
+          puedeConfirmar: puedeAtestiguarMp,
+          evaluacion: evaluacionEdadMp,
+        });
+        if (decision) payload.seguimiento_mp = decision;
       }
 
       const { data } = editando
         ? await api.put(`/pacientes/${id}`, payload)
         : await api.post("/pacientes", payload);
+
+      if (payload.seguimiento_mp) notificarSeguimientoMpActualizado();
+      if (editando && edadMpEditada && (!contextoVigenteMp || contextoVigenteMp.error)
+        && ["bajo_umbral", "requiere_verificacion"].includes(evaluacionEdadMp.resultado)) {
+        toast("Datos clínicos guardados. Revise el seguimiento de edad desde el expediente.", "info");
+      }
 
       if (editando && Number.isInteger(data.version)) {
         formularioOriginal.current = { ...form, version: data.version };
@@ -973,6 +1091,16 @@ export default function NuevaPaciente() {
     } catch (e) {
       if (e?.response?.status === 409 && e?.response?.data?.code === "PATIENT_VERSION_CONFLICT") {
         setVersionConflict(true);
+        return;
+      }
+      if (e?.response?.status === 409 && [
+        "SEGUIMIENTO_MP_CONFLICTO", "SEGUIMIENTO_MP_CAPTACION_CONFLICTO", "SEGUIMIENTO_MP_EMBARAZO_REQUERIDO",
+      ].includes(e.response.data?.code)) {
+        setRevisionMp((revision) => revision + 1);
+        setDecisionEdadMp(null);
+        setRenapMp(null);
+        setStep(1);
+        toast("Cambió el seguimiento. Revise la edad y vuelva a guardar.", "error");
         return;
       }
       const result = fieldErrors.setErrorsFromResponse(e, "Error al guardar");
@@ -1150,27 +1278,60 @@ export default function NuevaPaciente() {
               <div className="form-section-body col-2">
                 <Input label="Nombres" name="nombres" required form={form} set={set} />
                 <Input label="Apellidos" name="apellidos" required form={form} set={set} />
-                <Field label="Fecha de Nacimiento">
+                <Field label="Fecha de Nacimiento" name="fecha_nacimiento" controlId="fecha_nacimiento">
                   <input
-                    className="input-field"
+                    ref={fechaNacimientoRef}
+                    className={fieldErrors.inputClass("fecha_nacimiento")}
                     type="date"
+                    id="fecha_nacimiento"
+                    name="fecha_nacimiento"
+                    max={getGuatemalaDateInputValue()}
                     data-chatbot-field={patientFieldId("fecha_nacimiento")}
                     value={form.fecha_nacimiento}
                     onChange={(e) => handleFechaNacimiento(e.target.value)}
                   />
+                  {form.fecha_nacimiento && form.procedencia_fecha_nacimiento === "desconocida" && (
+                    <button type="button" className="btn-secondary" onClick={() => handleFechaNacimiento(form.fecha_nacimiento)}>
+                      Declarar la fecha como exacta
+                    </button>
+                  )}
                 </Field>
-                <Field label="Edad" name="edad_manual">
+                <Field label="Edad" name="edad_manual" controlId="edad_manual">
                   <input
                     className={fieldErrors.inputClass("edad_manual")}
                     name="edad_manual"
+                    id="edad_manual"
                     type="number"
-                    min="0"
-                    max="120"
+                    min="10"
+                    max="60"
                     value={form.edad_manual ?? ""}
                     onChange={(e) => handleEdadManual(e.target.value)}
                     placeholder="Si no conoce la fecha, ingrese edad"
+                    readOnly={Boolean(form.fecha_nacimiento && form.procedencia_fecha_nacimiento !== "estimada")}
                   />
                 </Field>
+                {(!editando || edadMpEditada) && (
+                  <CamposVerificacionEdadMp
+                    fechaCaptacion={captacionMp}
+                    fechaCaptacionRef={fechaCaptacionMpRef}
+                    onFechaCaptacion={handleFechaCaptacionMp}
+                    renapConfirmado={renapMpConfirmado}
+                    onRenapConfirmado={(confirmado) => setRenapMp(confirmado ? claveEdadMp : null)}
+                    puedeConfirmar={puedeAtestiguarMp && puedeGuardarMp && evaluacionEdadMp.resultado === "bajo_umbral"}
+                    fueRevisada={edadMpCorrecta && puedeGuardarMp}
+                    estimada={form.procedencia_fecha_nacimiento !== "exacta_declarada"}
+                    soloCaptacion={evaluacionEdadMp.resultado === "alcanza_umbral"}
+                    fechaCaptacionBloqueada={Boolean(casoMp?.fecha_captacion)}
+                    fechaCaptacionInvalida={captacionInvalidaMp}
+                    onRevisarEdad={!edadMpCorrecta && avisoEdadMp ? () => {
+                      campoOrigenMp.current = fechaNacimientoRef.current;
+                      setDecisionEdadMp(null);
+                    } : undefined}
+                  />
+                )}
+                {edadMpCorrecta && editando && contextoVigenteMp && !puedeGuardarMp && (
+                  <p role="status">Edad ingresada revisada. Consulte el seguimiento del embarazo correspondiente desde el expediente.</p>
+                )}
                 <AgeRiskChecks form={form} />
                 {form.edad_calculada && (
                   <div className="age-preview">
@@ -1551,6 +1712,14 @@ export default function NuevaPaciente() {
             </button>
           )}
         </div>
+        {abrirModalEdadMp && (
+          <ModalVerificacionEdadMp
+            edad={evaluacionEdadMp.edad}
+            onConfirmar={() => confirmarEdadMp(true)}
+            onRevisar={() => confirmarEdadMp(false)}
+            returnFocusRef={campoOrigenMp}
+          />
+        )}
         </FormErrorContext.Provider>
       </div>
     </div>

@@ -5,7 +5,7 @@ import Layout from "./components/Layout";
 import PrivateRoute from "./components/AccessRoute";
 import { ACCESS } from "./utils/accessRules";
 import { useLocation } from 'react-router-dom';
-import { safeReturn } from './utils/safeReturn';
+import { safeReturn, SEGUIMIENTO_MP_ENLACE } from './utils/safeReturn';
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import ForcedPasswordChange from "./pages/ForcedPasswordChange";
@@ -13,6 +13,7 @@ import ForcedPasswordChange from "./pages/ForcedPasswordChange";
 const Pacientes = lazy(() => import("./pages/Pacientes"));
 const NuevaPaciente = lazy(() => import("./pages/NuevaPaciente"));
 const ExpedientePaciente = lazy(() => import("./pages/ExpedientePaciente"));
+const SeguimientoMpEnlace = lazy(() => import("./pages/SeguimientoMpEnlace"));
 const NuevoControl = lazy(() => import("./pages/NuevoControl"));
 const NotasClinicas = lazy(() => import("./pages/NotasClinicas"));
 const SeguimientoNotasControl = lazy(() => import("./pages/SeguimientoNotasControl"));
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="pacientes" element={<PrivateRoute access={ACCESS.patients}><LazyPage><Pacientes /></LazyPage></PrivateRoute>} />
           <Route path="pacientes/:id" element={<PrivateRoute access={ACCESS.patients}><LazyPage><ExpedientePaciente /></LazyPage></PrivateRoute>} />
+          <Route path={SEGUIMIENTO_MP_ENLACE} element={<PrivateRoute access={ACCESS.mpEmailLink}><LazyPage><SeguimientoMpEnlace /></LazyPage></PrivateRoute>} />
           <Route path="pacientes/:id/notas" element={<PrivateRoute access={ACCESS.noteFollowup}><LazyPage><NotasClinicas /></LazyPage></PrivateRoute>} />
           <Route path="pacientes/:id/editar" element={<PrivateRoute access={ACCESS.editPatient}><LazyPage><NuevaPaciente /></LazyPage></PrivateRoute>} />
           <Route path="pacientes/:id/controles/nuevo" element={<PrivateRoute access={ACCESS.newControl}><LazyPage><NuevoControl /></LazyPage></PrivateRoute>} />

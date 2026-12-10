@@ -1,0 +1,269 @@
+{
+  "id": "CAPMpResendFase05",
+  "name": "Seguimiento institucional MP",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f01",
+      "name": "Cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Sondea la cola persistente únicamente cuando el workflow esté publicado y autorizado."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:3001/api/automatizaciones/seguimiento-mp/reclamar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "timeout": 8000
+        }
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f02",
+      "name": "Reclamar despacho MP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": false,
+      "notes": "Asignar la credencial HTTP Header Auth dedicada a MP con X-CAP-Automation-Key. La API decide el destinatario."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b54f6b15-5f1e-496a-9e24-142f6da62f10",
+              "leftValue": "={{ Boolean($json.despacho?.token && $json.despacho?.claveIdempotencia && $json.despacho?.claveProveedor && Date.parse($json.despacho.reservaHasta) > Date.now() + 10000 && $json.despacho.email?.from === 'CAP Prenatal - Sistema <sistema@notificaciones.example.invalid>' && Array.isArray($json.despacho.email.to) && $json.despacho.email.to.length === 1 && $json.despacho.email.subject && $json.despacho.email.html && $json.despacho.email.text) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f03",
+      "name": "¿Hay despacho preparado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "notes": "La salida falsa termina sin llamar a Resend. La reserva debe superar el tiempo máximo de la solicitud al proveedor."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "resendApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.despacho.claveProveedor }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { from: 'CAP Prenatal - Sistema <sistema@notificaciones.example.invalid>', to: $json.despacho.email.to, subject: $json.despacho.email.subject, html: $json.despacho.email.html, text: $json.despacho.email.text, tags: $json.despacho.email.tags } }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "timeout": 8000
+        }
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f04",
+      "name": "Enviar con Resend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        720,
+        0
+      ],
+      "retryOnFail": false,
+      "onError": "continueRegularOutput",
+      "notes": "Asignar Resend API de envío. El preparador aplica el remitente autorizado. Los reintentos pertenecen a la cola de CAP."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const respuesta = $input.first().json;\nconst despacho = $('Reclamar despacho MP').first().json.despacho;\nconst status = respuesta.statusCode;\nconst id = respuesta.body?.id;\nconst idValido = typeof id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(id);\nlet estado = 'incierta';\nif (status >= 200 && status < 300 && idValido) estado = 'aceptada';\nelse if (status === 429) estado = 'temporal';\nelse if (status === 409 && (respuesta.body?.name === 'invalid_idempotent_request' || respuesta.body?.code === 'invalid_idempotent_request')) estado = 'definitiva';\nelse if (status >= 400 && status < 500 && status !== 408 && status !== 409) estado = 'definitiva';\nreturn [{ json: { claveIdempotencia: despacho.claveIdempotencia, token: despacho.token, estado, ...(estado === 'aceptada' ? { idProveedor: id } : {}) } }];"
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f05",
+      "name": "Clasificar respuesta de Resend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "notes": "Envía solo el resultado mínimo y el ID del proveedor cuando Resend acepta la solicitud."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:3001/api/automatizaciones/seguimiento-mp/resultado",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "sendCredentialsOnCrossOriginRedirect": false,
+          "timeout": 8000
+        }
+      },
+      "id": "b54f6b15-5f1e-496a-9e24-142f6da62f06",
+      "name": "Registrar resultado MP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1200,
+        0
+      ],
+      "retryOnFail": false,
+      "notes": "Usar la misma credencial HTTP Header Auth dedicada a MP. Una caída deja recuperar la reserva desde CAP."
+    }
+  ],
+  "connections": {
+    "Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Reclamar despacho MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reclamar despacho MP": {
+      "main": [
+        [
+          {
+            "node": "¿Hay despacho preparado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay despacho preparado?": {
+      "main": [
+        [
+          {
+            "node": "Enviar con Resend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Enviar con Resend": {
+      "main": [
+        [
+          {
+            "node": "Clasificar respuesta de Resend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar respuesta de Resend": {
+      "main": [
+        [
+          {
+            "node": "Registrar resultado MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Guatemala",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "availableInMCP": false,
+    "callerPolicy": "none",
+    "executionTimeout": 30
+  },
+  "pinData": {}
+}

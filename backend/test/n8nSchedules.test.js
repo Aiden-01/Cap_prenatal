@@ -2,10 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { MP_WORKFLOW } = require('../../scripts/n8n-email-policy');
 
 const directory = path.resolve(__dirname, '../../n8n/workflows');
 
-test('CPREN-23/91: agendas institucionales 08:00 y monitor técnico cada cinco minutos', () => {
+test('agendas institucionales 08:00, monitor cada cinco minutos y despacho MP cada minuto', () => {
   const files = fs.readdirSync(directory).filter((file) => file.endsWith('.json'));
   assert.ok(files.length > 0);
   let schedules = 0;
@@ -21,6 +22,12 @@ test('CPREN-23/91: agendas institucionales 08:00 y monitor técnico cada cinco m
       if (file === 'monitoreo-respaldos-externos-v1.json') {
         assert.deepEqual(rules, [{ field: 'minutes', minutesInterval: 5 }]);
         assert.equal(node.name, 'Cada cinco minutos');
+        schedules += 1;
+        continue;
+      }
+      if (file === MP_WORKFLOW) {
+        assert.deepEqual(rules, [{ field: 'minutes', minutesInterval: 1 }]);
+        assert.equal(node.name, 'Cada minuto');
         schedules += 1;
         continue;
       }

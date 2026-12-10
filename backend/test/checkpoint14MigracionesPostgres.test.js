@@ -78,7 +78,7 @@ test('CHECKPOINT-14: upgrade desde main 022, instalación y restauración exclus
    INSERT INTO citas_prenatales(embarazo_id,fecha_programada,control_origen_id,registrado_por) VALUES(11,'2026-11-20',111,3);
    INSERT INTO auth_sessions(usuario_id,refresh_token_hash,absolute_expires_at) VALUES(3,repeat('a',64),NOW()+INTERVAL '1 day')`);
   const before=await snapshot(db),users=(await db.query('SELECT * FROM usuarios ORDER BY id')).rows;
-  const expectedAfter={...before,controles_prenatales:before.controles_prenatales.map(row=>({
+ const expectedAfter={...before,pacientes:before.pacientes.map(row=>({...row,procedencia_fecha_nacimiento:'desconocida'})),controles_prenatales:before.controles_prenatales.map(row=>({
    ...row,nombre_atiende:null,cargo_atiende_id:null,cargo_atiende_snapshot:null,
   }))};
   const expectedUsers=users.map(user=>({...user,cargo_id:null,email:null,requiere_cambio_password:false}));
@@ -106,7 +106,7 @@ test('CHECKPOINT-14: upgrade desde main 022, instalación y restauración exclus
    assert.equal((await db.query(`SELECT count(*)::int n FROM cargos_personal WHERE nombre='Médico/a' AND codigo IS NULL`)).rows[0].n,1);
    assert.equal((await db.query('SELECT count(*)::int n FROM controles_seguimiento_notas')).rows[0].n,0,'No activa controles históricos');
    assert.equal((await db.query('SELECT count(*)::int n FROM notas_clinicas')).rows[0].n,0);
-   report.applied_clinical_migrations=(await db.query("SELECT filename FROM schema_migrations WHERE filename>='023_' ORDER BY filename")).rows.map(r=>r.filename);
+   report.applied_clinical_migrations=(await db.query("SELECT filename FROM schema_migrations WHERE filename >= '023_' AND filename < '036_' ORDER BY filename")).rows.map(r=>r.filename);
    assert.equal(report.applied_clinical_migrations.length,13);
    assert.deepEqual(report.applied_clinical_migrations.slice(8),candidateMigrations);
    report.checks.push('upgrade_022_to_035_no_core_data_loss_no_clinical_grants');

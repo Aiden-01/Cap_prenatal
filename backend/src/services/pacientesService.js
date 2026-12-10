@@ -6,8 +6,10 @@ const { HttpError } = require('../utils/httpError');
 const { filtrarCamposVih } = require('../utils/datosSensibles');
 const { resolverEmbarazoParaLectura, requerirEmbarazoId, validarEmbarazoEditable } = require('../utils/embarazos');
 const { esMunicipioElChal, normalizarMunicipio } = require('../domain/municipioRules');
-const { applyAgeRiskFactors } = require('../domain/riskAgeRules');
+const { applyAgeRiskFactors, calculateAgeOnDate, normalizeClinicalDate } = require('../domain/riskAgeRules');
 const { validarEstablecimientoPaciente } = require('../domain/establecimientoCatalogs');
+const { getGuatemalaDateInputValue } = require('../utils/guatemalaTime');
+const seguimientoMpService = require('./seguimientoMpService');
 
 const ESTADO_EMBARAZO_ACTIVO = 'activo';
 const ESTADO_EMBARAZO_PUERPERIO = 'puerperio';
@@ -59,28 +61,27 @@ function estadoAuditoriaEmbarazo(registro, campos = []) {
   return estado;
 }
 
-const calcularEdadAnios = (fechaNacimiento) => {
-  const value = emptyToNull(fechaNacimiento);
-  if (!value) return null;
-  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return null;
-  const nacimiento = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (Number.isNaN(nacimiento.getTime())) return null;
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - nacimiento.getFullYear();
-  const mes = hoy.getMonth() - nacimiento.getMonth();
-  if (mes < 0 || (mes === 0 && hoy.getDate() < nacimiento.getDate())) edad -= 1;
-  return edad;
-};
+const calcularEdadAnios = fechaNacimiento => calculateAgeOnDate(fechaNacimiento, getGuatemalaDateInputValue());
 
 const fechaNacimientoDesdeEdad = (edad) => {
   if (edad === null || edad === undefined || edad === '') return null;
   const parsed = Number(edad);
-  if (Number.isNaN(parsed)) return null;
-  const hoy = new Date();
-  const fecha = new Date(hoy.getFullYear() - parsed, hoy.getMonth(), hoy.getDate());
+  if (!Number.isInteger(parsed)) return null;
+  const [anio, mes, dia] = getGuatemalaDateInputValue().split('-').map(Number);
+  const anioEstimado = anio - parsed;
+  const ultimoDia = new Date(Date.UTC(anioEstimado, mes, 0)).getUTCDate();
+  const fecha = new Date(Date.UTC(anioEstimado, mes - 1, Math.min(dia, ultimoDia)));
   return fecha.toISOString().slice(0, 10);
 };
+
+function validarFechaNacimientoExacta(fechaNacimiento) {
+  if (!fechaNacimiento || normalizeClinicalDate(fechaNacimiento) !== fechaNacimiento
+    || fechaNacimiento > getGuatemalaDateInputValue()) {
+    throw new HttpError(400, 'Se requiere una fecha de nacimiento exacta válida', {
+      code: 'FECHA_NACIMIENTO_EXACTA_INVALIDA',
+    });
+  }
+}
 
 const calcularFppDesdeFur = (fur) => {
   const value = emptyToNull(fur);
@@ -170,8 +171,14 @@ async function validarPuedeActivarEmbarazo(pacienteId, embarazoIdExcluir = null,
 
 function buildPacienteInsertData(d, usuarioId) {
   const fpp = fppOrCalculated(d.fur, d.fpp);
-  const edadManual = numOrNull(d.edad_manual) ?? calcularEdadAnios(d.fecha_nacimiento);
-  const fechaNacimiento = emptyToNull(d.fecha_nacimiento) || fechaNacimientoDesdeEdad(edadManual);
+  const fechaIngresada = emptyToNull(d.fecha_nacimiento);
+  const procedencia = d.procedencia_fecha_nacimiento;
+  if (procedencia === 'exacta_declarada') validarFechaNacimientoExacta(fechaIngresada);
+  const edadIngresada = procedencia === 'exacta_declarada' ? null : numOrNull(d.edad_manual);
+  const edadManual = edadIngresada ?? calcularEdadAnios(fechaIngresada);
+  const fechaNacimiento = fechaIngresada || fechaNacimientoDesdeEdad(edadIngresada);
+  const procedenciaFecha = fechaIngresada ? procedencia ?? 'desconocida'
+    : fechaNacimiento ? 'estimada' : 'desconocida';
 
   return {
     no_expediente: d.no_expediente,
@@ -183,6 +190,7 @@ function buildPacienteInsertData(d, usuarioId) {
     nombres: d.nombres,
     apellidos: d.apellidos,
     fecha_nacimiento: fechaNacimiento,
+    procedencia_fecha_nacimiento: procedenciaFecha,
     edad_manual: edadManual,
     edad_calculada: emptyToNull(d.edad_calculada),
     rango_edad: emptyToNull(d.rango_edad),
@@ -318,6 +326,38 @@ function buildPacienteUpdateData(data) {
   return { data: updateData, campos };
 }
 
+function normalizarEdadActualizada(data, actual) {
+  if (data.procedencia_fecha_nacimiento === 'exacta_declarada') {
+    validarFechaNacimientoExacta(data.fecha_nacimiento);
+    return { ...data, edad_manual: calcularEdadAnios(data.fecha_nacimiento) };
+  }
+
+  const incluyeFecha = hasOwn(data, 'fecha_nacimiento');
+  const fechaNacimiento = incluyeFecha ? emptyToNull(data.fecha_nacimiento) ?? null : actual.fecha_nacimiento;
+  const edadManual = numOrNull(data.edad_manual);
+  if (!data.fecha_nacimiento && edadManual !== null
+    && (!fechaNacimiento || data.procedencia_fecha_nacimiento === 'estimada')) {
+    return { ...data, fecha_nacimiento: fechaNacimientoDesdeEdad(edadManual), procedencia_fecha_nacimiento: 'estimada' };
+  }
+  const cambiaFecha = incluyeFecha && !camposPacienteIguales('fecha_nacimiento', actual.fecha_nacimiento, fechaNacimiento);
+  if (!cambiaFecha && data.procedencia_fecha_nacimiento === undefined) return data;
+  return {
+    ...data,
+    procedencia_fecha_nacimiento: fechaNacimiento ? data.procedencia_fecha_nacimiento ?? 'desconocida' : 'desconocida',
+  };
+}
+
+async function registrarSeguimientoEmbarazoActivo({ paciente, datos, req, db }) {
+  if (!datos) return;
+  const embarazoId = await pacientesRepository.obtenerEmbarazoActivoId(paciente.id, db);
+  if (!embarazoId) {
+    throw new HttpError(409, 'Seleccione el embarazo en la sección de seguimiento', {
+      code: 'SEGUIMIENTO_MP_EMBARAZO_REQUERIDO',
+    });
+  }
+  await seguimientoMpService.registrarDesdeExpediente({ paciente, embarazoId, datos, req, db });
+}
+
 async function listarPacientes(query = {}) {
   const { buscar = '', pagina = 1, limite = 20 } = query;
   const paginaActual = Math.max(parseInt(pagina, 10) || 1, 1);
@@ -386,6 +426,12 @@ async function crearPaciente({ body, req }) {
       }, { db: client, obligatorio: true });
     }
 
+    if (body.seguimiento_mp) {
+      await seguimientoMpService.registrarDesdeExpediente({
+        paciente, embarazoId: embarazo?.id, datos: body.seguimiento_mp, req, db: client,
+      });
+    }
+
     return {
       id: paciente.id,
       no_expediente: paciente.no_expediente,
@@ -415,13 +461,15 @@ async function actualizarPaciente({ id, body, req }) {
 
     const bodyConCatalogos = validarEstablecimientoPaciente(bodyPermitido, before);
     const bodyConComunidad = await normalizarComunidadPaciente(bodyConCatalogos, before, client);
-    const { data, campos } = buildPacienteUpdateData(bodyConComunidad);
-    if (campos.length === 0) return { message: 'Paciente actualizado', version: before.version };
+    const { data, campos } = buildPacienteUpdateData(normalizarEdadActualizada(bodyConComunidad, before));
 
     const camposModificados = campos.filter(
       (campo) => !camposPacienteIguales(campo, before[campo], data[campo])
     );
-    if (camposModificados.length === 0) return { message: 'Paciente actualizado', version: before.version };
+    if (camposModificados.length === 0) {
+      await registrarSeguimientoEmbarazoActivo({ paciente: before, datos: body.seguimiento_mp, req, db: client });
+      return { message: 'Paciente actualizado', version: before.version };
+    }
     const datosModificados = seleccionarCamposAuditoria(data, camposModificados);
 
     if (
@@ -479,6 +527,8 @@ async function actualizarPaciente({ id, body, req }) {
         }
       }
     }
+
+    await registrarSeguimientoEmbarazoActivo({ paciente, datos: body.seguimiento_mp, req, db: client });
 
     return { message: 'Paciente actualizado', version: paciente.version };
   });
@@ -568,6 +618,11 @@ async function nuevoEmbarazo({ id, body, req }) {
   return pacientesRepository.enTransaccion(async (client) => {
     const paciente = await pacientesRepository.obtenerPacienteParaActualizar(id, client);
     if (!paciente) throw new HttpError(404, 'Paciente no encontrado');
+    if (body.seguimiento_mp && body.version_paciente !== paciente.version) {
+      throw new HttpError(409, 'Otro usuario actualizó el expediente. Cargue la versión más reciente antes de guardar.', {
+        code: 'PATIENT_VERSION_CONFLICT',
+      });
+    }
 
     await validarPuedeActivarEmbarazo(id, null, client);
     const siguiente = await pacientesRepository.obtenerSiguienteNumeroEmbarazo(id, client);
@@ -629,6 +684,12 @@ async function nuevoEmbarazo({ id, body, req }) {
       },
       metadata: { resultado: RESULTADO_EXITOSO },
     }, { db: client, obligatorio: true });
+
+    if (body.seguimiento_mp) {
+      await seguimientoMpService.registrarDesdeExpediente({
+        paciente: pacienteActualizado, embarazoId: embarazo.id, datos: body.seguimiento_mp, req, db: client,
+      });
+    }
 
     return embarazo;
   });

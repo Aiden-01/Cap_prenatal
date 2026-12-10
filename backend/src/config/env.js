@@ -1,4 +1,5 @@
 const path = require('path');
+const { createHash } = require('node:crypto');
 const dotenv = require('dotenv');
 const { parseAllowedCidrs } = require('../utils/ipAllowlist');
 
@@ -14,6 +15,7 @@ const JWT_AUDIENCE = 'cap-prenatal-web';
 const AUTOMATION_TIMEZONE = 'America/Guatemala';
 const LOCAL_AUTOMATION_CIDRS = new Set(['127.0.0.1/32', '::1/128']);
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/i;
+const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 let environmentFileLoaded = false;
 const UNSAFE_SECRET_MARKERS = [
   /change[\s_-]*me/i,
@@ -293,14 +295,14 @@ function validateAutomationHash(env, variable) {
   return value.toLowerCase();
 }
 
-function validateAutomationCidrs(env) {
-  const raw = readOptional(env, 'N8N_ALLOWED_CIDRS');
+function validateAutomationCidrs(env, variable = 'N8N_ALLOWED_CIDRS') {
+  const raw = readOptional(env, variable);
   if (!raw) return Object.freeze([]);
 
   try {
     return Object.freeze(parseAllowedCidrs(raw).map(({ source }) => source));
   } catch {
-    invalid('N8N_ALLOWED_CIDRS');
+    invalid(variable);
   }
 }
 
@@ -374,6 +376,46 @@ function validateAutomationConfig(env = process.env, options = {}) {
   });
 }
 
+function validateSeguimientoMpAutomationConfig(env = process.env, options = {}) {
+  const nodeEnv = options.nodeEnv || nodeEnvForValidation(env);
+  try {
+    const enabled = parseBoolean(env, 'N8N_MP_INTEGRATION_ENABLED');
+    const active = enabled && (nodeEnv === 'production'
+      || (nodeEnv === 'development' && parseBoolean(env, 'N8N_MP_INTEGRATION_LOCAL_ENABLED')));
+    if (!active) return Object.freeze({ active: false });
+
+    const currentVariable = 'N8N_MP_API_KEY_HASH_CURRENT';
+    const nextVariable = 'N8N_MP_API_KEY_HASH_NEXT';
+    const cidrsVariable = 'N8N_MP_ALLOWED_CIDRS';
+    const currentHash = validateAutomationHash(env, currentVariable);
+    const nextHash = validateAutomationHash(env, nextVariable);
+    const otherHashes = new Set([
+      EMPTY_SHA256,
+      readOptional(env, 'N8N_API_KEY_HASH_CURRENT').toLowerCase(),
+      readOptional(env, 'N8N_API_KEY_HASH_NEXT').toLowerCase(),
+    ]);
+    if (!currentHash || otherHashes.has(currentHash)) invalid(currentVariable);
+    if (nextHash && (nextHash === currentHash || otherHashes.has(nextHash))) invalid(nextVariable);
+
+    const allowedCidrs = validateAutomationCidrs(env, cidrsVariable);
+    if (!allowedCidrs.length || allowedCidrs.some((cidr) => /\/0+$/.test(cidr)
+      || (nodeEnv === 'development' && !LOCAL_AUTOMATION_CIDRS.has(cidr)))) invalid(cidrsVariable);
+
+    return Object.freeze({
+      active,
+      allowedCidrs,
+      currentHash,
+      nextHash,
+      rateLimitWindowMs: parseInteger(env, 'N8N_MP_RATE_LIMIT_WINDOW_MS', { fallback: 60000, min: 1000, max: 3600000 }),
+      rateLimitMax: parseInteger(env, 'N8N_MP_RATE_LIMIT_MAX', { fallback: 12, min: 1, max: 100 }),
+    });
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    // Una configuración M2M inválida cierra su canal y permite la atención clínica.
+    return Object.freeze({ active: false, errorVariable: error.variable });
+  }
+}
+
 function validateAccountEmailConfig(env = process.env) {
   if (!parseBoolean(env, 'ACCOUNT_EMAIL_ENABLED')) return { enabled: false };
   const { accountEmailWebhook } = require('../services/accountEmailTransport');
@@ -421,6 +463,7 @@ function validateAppConfig(env = process.env) {
     frontendOrigins,
     cookieSameSite,
     automation,
+    seguimientoMpAutomation: validateSeguimientoMpAutomationConfig(env, { nodeEnv }),
     accountEmail: validateAccountEmailConfig(env),
     trustedProxyCidrs,
     port,
@@ -504,5 +547,6 @@ module.exports = {
   validateJwtConfig,
   validateSessionConfig,
   validateSeedConfig,
+  validateSeguimientoMpAutomationConfig,
   validateTrustedProxyCidrs,
 };

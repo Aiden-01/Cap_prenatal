@@ -1,6 +1,7 @@
 const {
   z,
   optionalDate,
+  optionalPastOrTodayDate,
   requiredDate,
   optionalInt,
   optionalNumber,
@@ -9,11 +10,27 @@ const {
   requiredText,
 } = require('./common.schemas');
 const { ESTABLECIMIENTO_CATALOGS } = require('../domain/establecimientoCatalogs');
+const { verificacionMpExpedienteSchema } = require('./seguimientoMp.schemas');
 
 const optionalEnum = (values) => z.preprocess(
   (value) => (value === '' || value === null ? undefined : value),
   z.enum(values).optional()
 );
+
+function validarFechaExacta(body, ctx) {
+  if (body.procedencia_fecha_nacimiento === 'exacta_declarada' && !body.fecha_nacimiento) {
+    ctx.addIssue({ code: 'custom', path: ['fecha_nacimiento'], message: 'Ingrese la fecha de nacimiento exacta' });
+  }
+}
+
+function omitirEdadDerivada(body) {
+  if (body?.procedencia_fecha_nacimiento !== 'exacta_declarada') return body;
+  const datos = { ...body };
+  delete datos.edad_manual;
+  return datos;
+}
+
+const versionPaciente = z.number().int().min(1).max(2147483647);
 
 const pacienteBase = {
   no_expediente: optionalText(30),
@@ -27,8 +44,12 @@ const pacienteBase = {
   categoria_servicio: optionalEnum(['CCS', 'PS', 'CS_B', 'CS_A', 'CAP']),
   nombres: optionalText(150),
   apellidos: optionalText(150),
-  fecha_nacimiento: optionalDate,
+  fecha_nacimiento: optionalPastOrTodayDate.refine(
+    value => value === undefined || !value.startsWith('0000'), 'Debe ser una fecha válida'
+  ),
+  procedencia_fecha_nacimiento: z.enum(['exacta_declarada', 'estimada', 'desconocida']).optional(),
   edad_manual: optionalInt(10, 60),
+  seguimiento_mp: verificacionMpExpedienteSchema.optional(),
   edad_calculada: optionalText(80),
   rango_edad: optionalEnum(['menor_14', '14_19', '20_35', 'mayor_35']),
   clasificacion_alfa_beta: optionalEnum(['SI', 'NO', 'ALFA', 'BETA']),
@@ -70,7 +91,7 @@ const pacienteBase = {
   embarazo_planeado: optionalBoolean,
 };
 
-const pacienteCreateSchema = z.object({
+const pacienteCreateSchema = z.preprocess(omitirEdadDerivada, z.object({
   ...pacienteBase,
   ...Object.fromEntries(Object.entries(ESTABLECIMIENTO_CATALOGS).map(([field, values]) => [
     field, z.enum(values, { error: 'Seleccione un valor del catálogo permitido' }).optional(),
@@ -78,17 +99,17 @@ const pacienteCreateSchema = z.object({
   no_expediente: requiredText(30),
   nombres: requiredText(150),
   apellidos: requiredText(150),
-}).passthrough();
+}).passthrough().superRefine(validarFechaExacta));
 
-const pacienteUpdateSchema = z.object({
+const pacienteUpdateSchema = z.preprocess(omitirEdadDerivada, z.object({
   ...pacienteBase,
-  version: z.number().int().min(1).max(2147483647),
+  version: versionPaciente,
   // Sin trim ni coerción: el servicio compara con la fila bloqueada antes de
   // permitir reenviar un valor histórico. Valores nuevos deben ser canónicos.
   nombre_establecimiento: z.string().max(150).nullable().optional(),
   distrito: z.string().max(100).nullable().optional(),
   area_salud: z.string().max(150).nullable().optional(),
-}).passthrough();
+}).passthrough().superRefine(validarFechaExacta));
 
 const pacienteListQuerySchema = z.object({
   buscar: optionalText(100),
@@ -104,9 +125,17 @@ const embarazoBodySchema = z.object({
   observaciones: optionalText(1000),
 }).passthrough();
 
+const nuevoEmbarazoBodySchema = embarazoBodySchema.extend({
+  version_paciente: versionPaciente.optional(),
+  seguimiento_mp: verificacionMpExpedienteSchema.optional(),
+}).refine(body => !body.seguimiento_mp || body.version_paciente !== undefined, {
+  path: ['version_paciente'], message: 'Se requiere la versión del expediente revisado',
+});
+
 module.exports = {
   pacienteCreateSchema,
   pacienteUpdateSchema,
   pacienteListQuerySchema,
   embarazoBodySchema,
+  nuevoEmbarazoBodySchema,
 };

@@ -16,6 +16,7 @@
     "censo-primer-control-mes-cerrado-resend-v1.json": "CLINICAL_INSTITUTIONAL",
     "seguimiento-tdap-el-chal-resend-v1.json": "CLINICAL_INSTITUTIONAL",
     "watchdog-calidad-datos-resend-v1.json": "CLINICAL_INSTITUTIONAL",
-    "monitoreo-respaldos-externos-v1.json": "TECHNICAL"
+    "monitoreo-respaldos-externos-v1.json": "TECHNICAL",
+    "seguimiento-institucional-mp-resend-v1.json": "TECHNICAL"
   }
 }

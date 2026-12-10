@@ -8,13 +8,16 @@ La categoría depende del propósito y público del mensaje:
 | Categoría | Identidad de producción | Workflows |
 | --- | --- | --- |
 | `CLINICAL_INSTITUTIONAL` | `CAP Prenatal <citas@notificaciones.hercor-nexus.com>` | Citas, inasistencias, ambos censos, Tdap y calidad de datos del servicio |
-| `TECHNICAL` | `CAP Prenatal - Sistema <sistema@notificaciones.hercor-nexus.com>` | Monitoreo de respaldos externos; infraestructura, seguridad y mantenimiento técnico |
+| `TECHNICAL` | `CAP Prenatal - Sistema <sistema@notificaciones.hercor-nexus.com>` | Monitoreo de respaldos externos, seguridad y aviso interno de seguimiento MP |
 
 Se conserva el dominio y la credencial existentes. No crear buzones de recepción
 ni otra cuenta Resend. Los seis institucionales conservan el placeholder de
 `citas@notificaciones.example.invalid` en Git; el preparador lo convierte al
 remitente oficial. El monitor versiona la identidad técnica oficial y conserva
-`={{ $json.recipient }}`: el servicio privado entrega el destinatario validado.
+`={{ $json.recipient }}`. El workflow de MP versiona un remitente de ejemplo y
+lo transforma en el remitente de sistema al prepararlo. El backend entrega el
+destinatario institucional de cada despacho desde `CAP_MP_RECIPIENT`.
+[Seguimiento institucional MP](SEGUIMIENTO_INSTITUCIONAL_MP.md).
 
 Para registrar un futuro workflow:
 
@@ -22,8 +25,9 @@ Para registrar un futuro workflow:
 2. Usar exactamente `from` o `placeholder` de su identidad en todos sus nodos
    comunitarios Resend o el campo literal `from` del HTTP Request Resend.
 3. Registrar en `WORKFLOWS` de `scripts/render-n8n-workflows.js` su variable de
-   destinatario privado; usar `.invalid` en la plantilla. El modo `null` es
-   exclusivo del monitor actual con destinatario proporcionado por su API privada.
+   destinatario privado y usar `.invalid` en la plantilla. El modo `null` se
+   reserva al monitor y al seguimiento MP, que obtienen el destinatario de su
+   API privada. La política MP exige un único origen de destinatario en la cola.
 4. Ejecutar el preparador y `node --test backend/test/n8nEmailSenders.test.js`
    y ampliar las regresiones al nuevo inventario. Revisar la salida ignorada por
    Git antes de importar; preparar no autoriza publicación o activación.
@@ -138,8 +142,9 @@ Antes de enviar:
 3. en n8n abrir **Credentials > Add credential > Resend API**;
 4. pegar la key en la credencial, no en el nodo;
 5. usar un nombre operativo sin incluir el token;
-6. asignar la credencial a los siete nodos Resend versionados y al HTTP Request
-   de envío Tdap; comprobar las referencias en cada instancia antes de activar;
+6. asignar la credencial a los nodos de correo aprobados. Tdap y seguimiento MP
+   usan HTTP Request con la credencial Resend API. Comprobar las referencias en
+   cada instancia antes de activar;
 7. guardar y eliminar cualquier copia temporal del portapapeles/notas.
 
 La credencial queda cifrada por n8n con `N8N_ENCRYPTION_KEY`. No exportar la

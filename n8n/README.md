@@ -3,9 +3,9 @@
 ## Remitentes oficiales y registro de futuros workflows
 
 [`email-senders.json`](email-senders.json) declara las dos identidades y la
-categoría explícita de cada uno de los siete workflows Resend. Los seis
+categoría explícita de cada uno de los ocho workflows Resend. Los seis
 institucionales, incluido calidad de datos, se preparan como
-`CAP Prenatal <citas@notificaciones.hercor-nexus.com>`; el monitor de respaldos
+`CAP Prenatal <citas@notificaciones.hercor-nexus.com>`. El monitor de respaldos y seguimiento MP se preparan
 como `CAP Prenatal - Sistema <sistema@notificaciones.hercor-nexus.com>`.
 El propósito y el público determinan la categoría.
 
@@ -18,11 +18,12 @@ deben declarar exactamente el remitente del rol. El preparador recorre todos
 los JSON y falla antes de escribir si hay correo sin clasificar o identidad
 inconsistente. La referencia SMTP retirada se excluye por hash fijo.
 
-El preparador genera siete archivos. El monitor conserva su destinatario dinámico
-validado por la API privada y sus URLs existentes. Esta salida sirve para revisar;
-no reimportar el monitor activo como una copia. Los seis institucionales conservan
-sus placeholders en Git. No crear cuentas ni buzones y conservar la credencial
-actual. Detalles en [`../docs/RESEND.md`](../docs/RESEND.md#política-oficial-de-remitentes-cpren-92).
+El preparador genera ocho archivos. El monitor conserva su destinatario dinámico
+validado por la API privada y sus URLs existentes. Seguimiento MP obtiene el
+destinatario de la cola privada y usa el perfil del preparador para sus dos URLs.
+Esta salida sirve para revisar. Evitar reimportar el monitor activo como copia.
+Los seis institucionales conservan sus placeholders en Git.
+[Política de correo](../docs/RESEND.md#política-oficial-de-remitentes-cpren-92) · [Seguimiento MP](../docs/SEGUIMIENTO_INSTITUCIONAL_MP.md).
 
 Este directorio contiene configuración de ejemplo, workflows importables y
 plantillas. No contiene SQLite, credenciales, ejecuciones, API keys ni datos
@@ -31,8 +32,8 @@ el preparador inserta destinatarios aprobados antes de importarlos. La operació
 completa está en
 [`../docs/N8N_OPERACION.md`](../docs/N8N_OPERACION.md).
 
-Horario oficial (CPREN-23): todos los workflows programados usan las 08:00
-en `America/Guatemala`, conservando sus frecuencias y días. Los artefactos
+Los seis workflows institucionales usan las 08:00 en `America/Guatemala`.
+El monitor de respaldos sondea cada cinco minutos y seguimiento MP cada minuto. Los artefactos
 permanecen inactivos; este ajuste no autoriza su activación ni ejecución.
 CPREN-20 requiere orden directa posterior del usuario. El diseño SMTP
 heredado es solo una referencia y no se importa a producción.
@@ -48,11 +49,11 @@ heredado es solo una referencia y no se importa a producción.
 | `workflows/seguimiento-tdap-el-chal-resend-v1.json` | Nuevas oportunidades y pendientes Tdap de El Chal, en un XLSX de dos hojas | Lunes 08:00 | No envía |
 | `workflows/watchdog-calidad-datos-resend-v1.json` | Invariantes objetivas resumidas por categoría | Lunes 08:00 | No envía |
 | `workflows/monitoreo-respaldos-externos-v1.json` | Monitor técnico de respaldos externos (CPREN-91) | Consultar cola cada cinco minutos | No envía |
+| `workflows/seguimiento-institucional-mp-resend-v1.json` | Aviso interno a Salud Reproductiva | Consultar cola cada minuto | No envía |
 | `workflows/proximas-citas-v1.json` | Diseño SMTP heredado y endurecido | Diario 08:00 | No envía |
 
-Los siete primeros son el camino Resend actual. El último es un diseño SMTP
-heredado y no debe importarse para la operación nueva; se conserva como
-referencia cubierta por pruebas hasta autorizar su retiro.
+Los ocho primeros utilizan Resend. El último es un diseño SMTP heredado que
+se conserva como referencia cubierta por pruebas hasta autorizar su retiro.
 
 `N8N-OPS-01A · Seguimiento de inasistencias` usa el modelo explícito de
 `citas_prenatales` y la idempotencia transaccional de CAP Prenatal. n8n no
@@ -82,13 +83,14 @@ Todos los JSON:
 - deshabilitan guardado de ejecuciones y exposición MCP;
 - omiten credenciales y resultados;
 - requieren configurar destinatarios aprobados fuera de Git antes de cualquier
-  activación; sin configuración usan `responsable@example.invalid`;
+  activación. Los seis institucionales usan `responsable@example.invalid`
+  mientras falte la configuración y los dos de sistema toman el destino de su API;
 - presentan fechas de correo y nombres de adjuntos como `DD-MM-YYYY`, mientras
   los contratos y parámetros HTTP permanecen en ISO `YYYY-MM-DD`.
 
 ## Estado de los archivos versionados
 
-Los ocho JSON están `active=false` y no incluyen IDs de credenciales. Esta
+Los nueve JSON están `active=false` y no incluyen IDs de credenciales. Esta
 propiedad del repositorio no confirma el estado de ninguna instancia local.
 
 ## Preparar el entorno
@@ -112,8 +114,8 @@ Detalles de backup, recuperación de acceso y actualización:
 ## Importación
 
 1. instalar/reconciliar Resend y reiniciar n8n;
-2. preparar los seis JSON para `production-host` o `local` como se indica abajo e importar
-   el archivo de `n8n/generated/` desde **Workflows > Import from file**;
+2. preparar los JSON para `production-host` o `local` e importar solo el
+   workflow autorizado de `n8n/generated/` desde **Workflows > Import from file**;
 3. confirmar nombre, agenda, zona y `active=false`;
 4. no publicar todavía;
 5. asignar credenciales según la sección siguiente;
@@ -166,16 +168,20 @@ hash. Las URLs reales son:
 /api/automatizaciones/v1/calidad-datos/resolver
 ```
 
-Los seis JSON Resend versionados conservan `http://backend:3001` como base
-de plantilla; no deben importarse directamente en el servidor actual. El
+Los seis JSON institucionales y seguimiento MP conservan `http://backend:3001`
+como base de plantilla. Usar el preparador antes de importar. El
 preparador sustituye esa base por `http://127.0.0.1:3335` en `production-host`
 y por `http://127.0.0.1:3001` en `local`. La URL depende de la red de despliegue,
 no de que la ejecución sea manual o programada. La variable de proyecto
-`CAP_BACKEND_AUTOMATION_URL` pertenece al JSON SMTP heredado, no a estos seis.
-La ruta sin `/v1/` está retirada. La integración M2M debe estar habilitada en
+`CAP_BACKEND_AUTOMATION_URL` pertenece al JSON SMTP heredado. La ruta legacy
+de citas sin `/v1/` está retirada. La integración M2M debe estar habilitada en
 el backend con `N8N_INTEGRATION_ENABLED`, hash de clave y CIDR permitidos;
 en desarrollo se requiere además `N8N_INTEGRATION_LOCAL_ENABLED=true` y solo
 se admite origen loopback. Compose local la deshabilita.
+
+Seguimiento MP usa `POST /api/automatizaciones/seguimiento-mp/reclamar` y
+`POST /api/automatizaciones/seguimiento-mp/resultado`. Asignar una credencial
+Header Auth con clave dedicada a los dos nodos. [Configuración MP](../docs/SEGUIMIENTO_INSTITUCIONAL_MP.md).
 
 ## Credencial y nodos Resend
 
@@ -187,13 +193,14 @@ Crear una credencial **Resend API** y asignarla a:
 - `Enviar seguimiento por Resend`.
 - `Enviar watchdog por Resend`.
 
-Tdap usa un nodo **HTTP Request** a la API de Resend con la credencial
-predefinida `Resend API`; no usa el nodo comunitario para ese envío.
+Tdap y seguimiento MP usan un nodo **HTTP Request** a la API de Resend con la
+credencial predefinida `Resend API`.
 
 Configurar un remitente de dominio verificado y destinatarios institucionales
 aprobados. Antes de importar, definir en la terminal que ejecuta el preparador
 `CAP_NOTIFICATION_RECIPIENT` (recordatorios, inasistencias y censos),
-`CAP_TDAP_RECIPIENT` y `CAP_WATCHDOG_RECIPIENT`. Después ejecutar desde la raíz:
+`CAP_TDAP_RECIPIENT` y `CAP_WATCHDOG_RECIPIENT`. `CAP_MP_RECIPIENT` pertenece
+al backend y queda fuera del preparador. El perfil se prepara desde la raíz.
 
 ```powershell
 node scripts/render-n8n-workflows.js production-host

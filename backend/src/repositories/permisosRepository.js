@@ -1,6 +1,6 @@
 const pool = require('../db/pool');
 const { diagnosticCode } = require('../utils/safeErrorLog');
-const { filtrarPermisosAutomaticos, PERMISO_GESTION_CATALOGOS, PREFIJOS_CLINICOS } = require('../security/clinicalPermissions');
+const { filtrarPermisosAutomaticos, PERMISO_GESTION_CATALOGOS, PREFIJOS_PERMISOS_EXPLICITOS } = require('../security/clinicalPermissions');
 
 const PERMISOS_POR_ROL = {
   director: null,
@@ -129,7 +129,7 @@ async function asignarPermisosIniciales({ usuarioId, rol, otorgadoPor = null }, 
   const where = codigos === null
     ? 'WHERE NOT (p.codigo LIKE ANY($3::text[]))'
     : 'WHERE p.codigo = ANY($3::text[])';
-  params.push(codigos === null ? PREFIJOS_CLINICOS.map(prefijo => `${prefijo}%`) : codigos);
+  params.push(codigos === null ? PREFIJOS_PERMISOS_EXPLICITOS.map(prefijo => `${prefijo}%`) : codigos);
 
   await db.query(
     `INSERT INTO usuario_permisos (usuario_id, permiso_id, otorgado_por)

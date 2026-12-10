@@ -12,6 +12,7 @@ const PERMISOS_CLINICOS = Object.freeze([
   'ordenes_medicas.emitir',
 ]);
 const PREFIJOS_CLINICOS = Object.freeze(['notas_evolucion.', 'notas_enfermeria.', 'ordenes_medicas.']);
+const PREFIJOS_PERMISOS_EXPLICITOS = Object.freeze([...PREFIJOS_CLINICOS, 'seguimiento_mp.']);
 const PERMISO_GESTION_CATALOGOS = 'catalogos_profesionales.gestionar';
 
 function esPermisoClinico(codigo) {
@@ -19,13 +20,15 @@ function esPermisoClinico(codigo) {
 }
 
 function filtrarPermisosAutomaticos(codigos) {
-  return codigos.filter(codigo => !esPermisoClinico(codigo));
+  return codigos.filter(codigo => typeof codigo !== 'string'
+    || !PREFIJOS_PERMISOS_EXPLICITOS.some(prefijo => codigo.startsWith(prefijo)));
 }
 
 module.exports = {
   PERMISOS_CLINICOS,
   PERMISO_GESTION_CATALOGOS,
   PREFIJOS_CLINICOS,
+  PREFIJOS_PERMISOS_EXPLICITOS,
   esPermisoClinico,
   filtrarPermisosAutomaticos,
 };

@@ -2,6 +2,7 @@
 export const ACCESS = {
   home: {},
   patients: { all: ['pacientes.ver'] },
+  mpEmailLink: { all: ['pacientes.ver', 'seguimiento_mp.ver'] },
   newPatient: { all: ['pacientes.crear'] },
   editPatient: { all: ['pacientes.ver', 'pacientes.editar'] },
   newControl: { all: ['pacientes.ver', 'controles.crear'] },

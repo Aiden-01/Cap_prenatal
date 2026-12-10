@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const pool = require('./pool');
 const { diagnosticCode } = require('../utils/safeErrorLog');
-const { PREFIJOS_CLINICOS } = require('../security/clinicalPermissions');
+const { PREFIJOS_PERMISOS_EXPLICITOS } = require('../security/clinicalPermissions');
 const {
   loadEnvironmentFile,
   validateSeedConfig,
@@ -95,7 +95,7 @@ async function seed({
         ))
       )
       ON CONFLICT (usuario_id, permiso_id) DO NOTHING
-    `, [PREFIJOS_CLINICOS.map(prefijo => `${prefijo}%`)]);
+    `, [PREFIJOS_PERMISOS_EXPLICITOS.map(prefijo => `${prefijo}%`)]);
 
     await client.query('COMMIT');
     logger.log(accountCreated

@@ -233,6 +233,8 @@ test('la lista requerida es explicita y cada checksum procede del archivo versio
   '033_normalizar_comunidad_paciente.sql',
   '034_recuperacion_password.sql',
   '035_cambio_correo_titular.sql',
+    '036_seguimiento_institucional_mp.sql',
+    '037_despachos_seguimiento_mp.sql',
   ]);
   assert.equal(REQUIRED_STATE.every(({ checksum }) => /^[a-f0-9]{64}$/.test(checksum)), true);
 });

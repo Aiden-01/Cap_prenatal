@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../api/axios";
-import { ACCESS, canAccess } from "../utils/accessRules";
+import { notificarSeguimientoMpActualizado } from "../api/seguimientoMp";
+import { ACCESS, accessIdentity, canAccess, hasPermission } from "../utils/accessRules";
 import { useGlobalToast } from "../context/ToastContext";
 import { useAuth } from "../hooks/useAuth";
 import { useChatbotScreenContext } from "../hooks/useChatbotScreenContext";
@@ -9,6 +10,8 @@ import SemaforoCompletitud from "../components/SemaforoCompletitud";
 import NotasClinicas from "./NotasClinicas";
 import TimelineControles from "../components/TimelineControles";
 import PrintDocumentsModal from "../components/PrintDocumentsModal";
+import SeguimientoMpExpediente from "../components/SeguimientoMpExpediente";
+import NuevoEmbarazoMpDialog from "../components/NuevoEmbarazoMpDialog";
 import {
   ChevronLeft, Plus, AlertTriangle, CheckCircle, Pencil, Trash2,
   Syringe, Activity, FlaskConical, Baby, FileText, Printer,
@@ -25,7 +28,6 @@ import {
   hasPuerperiumPregnancy,
   hasSelectedPregnancy,
   isValidPregnancyId,
-  pregnancyActionConfirmation,
   pregnancyActionLabel,
   selectedPregnancy,
 } from "../utils/pregnancyState";
@@ -724,7 +726,8 @@ export default function ExpedientePaciente() {
   const [vaccineNotice] = useState(() => location.state?.vaccineNotice || null);
   const [printing, setPrinting] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(false);
-  const [creatingPregnancy, setCreatingPregnancy] = useState(false);
+  const [pregnancyDialogOpen, setPregnancyDialogOpen] = useState(false);
+  const pregnancyTriggerRef = useRef(null);
   const [antecedentesVacunas, setAntecedentesVacunas] = useState([]);
   const [selectedLabControlId, setSelectedLabControlId] = useState(null);
   const [selectedPlanSectionId, setSelectedPlanSectionId] = useState("generales");
@@ -747,13 +750,13 @@ export default function ExpedientePaciente() {
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location.pathname, location.search, navigate, vaccineNotice]);
 
-  const cargarExpediente = () => {
+  const cargarExpediente = () => (
     api.get(`/pacientes/${id}/expediente`, {
       params: selectedEmbarazoId ? { embarazo_id: selectedEmbarazoId } : undefined,
     })
       .then(({ data }) => setExp(data))
       .catch(() => toast("Error al cargar expediente", "error"))
-  };
+  );
 
   useEffect(() => {
     if (loadedRequestKey === requestKey) return undefined;
@@ -811,6 +814,7 @@ export default function ExpedientePaciente() {
   const tieneEmbarazoEnPuerperio = hasPuerperiumPregnancy(exp);
   const puedeEditarPacientes = Boolean(usuario?.permisos?.includes("pacientes.editar"));
   const puedeConsultarControles = Boolean(usuario?.permisos?.includes("pacientes.ver"));
+  const puedeConsultarMp = puedeConsultarControles && hasPermission(usuario, "seguimiento_mp.ver");
   const puedeCrearControles = Boolean(usuario?.permisos?.includes("controles.crear"));
   const puedeEditarControles = Boolean(usuario?.permisos?.includes("controles.editar"));
   const puedeCrearEmbarazo = canCreatePregnancy(exp, puedeEditarPacientes);
@@ -981,34 +985,22 @@ export default function ExpedientePaciente() {
     }
   };
 
-  const crearNuevoEmbarazo = async () => {
-    if (!puedeCrearEmbarazo || creatingPregnancy) return;
-    if (!window.confirm(pregnancyActionConfirmation(exp))) return;
-    const fur = window.prompt("FUR del nuevo embarazo (AAAA-MM-DD). Puedes dejarlo vacio:");
-    if (fur === null) return;
-    const fpp = window.prompt("FPP del nuevo embarazo (AAAA-MM-DD). Puedes dejarlo vacio:");
-    if (fpp === null) return;
+  const abrirNuevoEmbarazo = (event) => {
+    if (!puedeCrearEmbarazo) return;
+    pregnancyTriggerRef.current = event.currentTarget;
+    setPregnancyDialogOpen(true);
+  };
 
-    setCreatingPregnancy(true);
-    try {
-      const { data } = await api.post(`/pacientes/${id}/embarazos`, { fur, fpp });
-      const nuevoEmbarazo = data?.embarazo || data;
-      if (!isValidPregnancyId(nuevoEmbarazo?.id)) {
-        throw new Error("El servidor no devolvio el embarazo creado");
-      }
-
-      toast(
-        etiquetaCrearEmbarazo === "Iniciar embarazo" ? "Embarazo iniciado" : "Nuevo embarazo creado",
-        "success"
-      );
-      const next = new URLSearchParams();
-      next.set("embarazo_id", String(nuevoEmbarazo.id));
-      setSearchParams(next);
-    } catch (err) {
-      toast(getErrorMessage(err, "Error al registrar embarazo"), "error");
-    } finally {
-      setCreatingPregnancy(false);
+  const guardarNuevoEmbarazo = async (body) => {
+    const { data } = await api.post(`/pacientes/${id}/embarazos`, body);
+    const nuevoEmbarazo = data?.embarazo || data;
+    if (!isValidPregnancyId(nuevoEmbarazo?.id)) {
+      throw new Error("El servidor no devolvió el embarazo creado.");
     }
+    if (body.seguimiento_mp) notificarSeguimientoMpActualizado();
+    toast(etiquetaCrearEmbarazo === "Iniciar embarazo" ? "Embarazo iniciado" : "Nuevo embarazo creado", "success");
+    setPregnancyDialogOpen(false);
+    setSearchParams({ embarazo_id: String(nuevoEmbarazo.id) });
   };
 
   const cerrarEmbarazo = async () => {
@@ -1152,12 +1144,26 @@ export default function ExpedientePaciente() {
             <Printer size={14} /> Expediente
           </button>
           {hasEmbarazo && puedeCrearEmbarazo && (
-            <button className="btn-create" onClick={crearNuevoEmbarazo} disabled={creatingPregnancy}>
-              <Plus size={14} /> {creatingPregnancy ? "Registrando..." : etiquetaCrearEmbarazo}
+            <button className="btn-create" onClick={abrirNuevoEmbarazo}>
+              <Plus size={14} /> {etiquetaCrearEmbarazo}
             </button>
           )}
         </div>
       </div>
+
+      {puedeConsultarMp && (
+        <SeguimientoMpExpediente
+          key={`${id}:${accessIdentity(usuario)}`}
+          pacienteId={id}
+          versionPaciente={p.version}
+          procedencia={p.procedencia_fecha_nacimiento}
+          usuario={usuario}
+          embarazoSeleccionadoId={embarazoSeleccionadoId}
+          onSeleccionarEmbarazo={seleccionarEmbarazo}
+          onEditarFecha={puedeEditarPacientes ? () => navigate(`/pacientes/${id}/editar`) : undefined}
+          onReloadPatient={cargarExpediente}
+        />
+      )}
 
       {!hasEmbarazo && (
         <div
@@ -1170,8 +1176,8 @@ export default function ExpedientePaciente() {
             El expediente puede consultarse sin crear registros. Inicia un embarazo solo cuando corresponda.
           </p>
           {puedeCrearEmbarazo && (
-            <button className="btn-primary" onClick={crearNuevoEmbarazo} disabled={creatingPregnancy}>
-              <Plus size={14} /> {creatingPregnancy ? "Iniciando..." : "Iniciar embarazo"}
+            <button className="btn-primary" onClick={abrirNuevoEmbarazo}>
+              <Plus size={14} /> Iniciar embarazo
             </button>
           )}
         </div>
@@ -2055,6 +2061,19 @@ export default function ExpedientePaciente() {
           busy={printing}
           onClose={() => setPrintModalOpen(false)}
           onGenerate={generarDocumentos}
+        />
+      )}
+
+      {pregnancyDialogOpen && puedeCrearEmbarazo && (
+        <NuevoEmbarazoMpDialog
+          key={`${id}:${accessIdentity(usuario)}`}
+          paciente={p}
+          title={etiquetaCrearEmbarazo}
+          puedeConfirmar={puedeConsultarMp && hasPermission(usuario, "seguimiento_mp.confirmar")}
+          onClose={() => setPregnancyDialogOpen(false)}
+          onSave={guardarNuevoEmbarazo}
+          onConflict={cargarExpediente}
+          returnFocusRef={pregnancyTriggerRef}
         />
       )}
 

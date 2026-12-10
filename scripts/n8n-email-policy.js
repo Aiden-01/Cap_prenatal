@@ -3,6 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const policy = require('../n8n/email-senders.json');
 const DOMAIN = 'notificaciones.hercor-nexus.com';
+const MP_WORKFLOW = 'seguimiento-institucional-mp-resend-v1.json';
+
+const mpResendBody = from => `={{ { from: '${from}', to: $json.despacho.email.to, subject: $json.despacho.email.subject, html: $json.despacho.email.html, text: $json.despacho.email.text, tags: $json.despacho.email.tags } }}`;
+const mpSenderCheck = from => `$json.despacho.email?.from === '${from}'`;
 
 function mailNodes(workflow) {
   return workflow.nodes.filter(({ type, parameters: p = {} }) =>
@@ -43,6 +47,19 @@ function applyEmailPolicy(workflow, filename, render = false) {
     if (from !== identity.from && from !== identity.placeholder) {
       throw Error(`Remitente inconsistente o dominio no autorizado: ${filename}`);
     }
+    if (filename === MP_WORKFLOW) {
+      const headers = p.headerParameters?.parameters ?? [];
+      if (nodes.length !== 1 || p.jsonBody !== mpResendBody(from) || headers.length !== 1 ||
+          headers[0].name !== 'Idempotency-Key' || headers[0].value !== '={{ $json.despacho.claveProveedor }}') {
+        throw Error('Seguimiento MP requiere exclusivamente el payload y la clave de proveedor entregados por la cola privada');
+      }
+      const comprobacion = workflow.nodes
+        .find(candidate => candidate.name === '¿Hay despacho preparado?')?.parameters?.conditions?.conditions?.[0];
+      if (!comprobacion?.leftValue?.includes(mpSenderCheck(from))) {
+        throw Error('Seguimiento MP requiere comprobar que el remitente coincide con la cola privada');
+      }
+      if (render) comprobacion.leftValue = comprobacion.leftValue.replace(mpSenderCheck(from), mpSenderCheck(identity.from));
+    }
     if (render) {
       if (marker) p.jsonBody = p.jsonBody.replace(marker, `from: '${identity.from}'`);
       else p.from = identity.from;
@@ -61,4 +78,4 @@ function validateDirectory(directory) {
   }
 }
 
-module.exports = { policy, mailNodes, applyEmailPolicy, validateDirectory };
+module.exports = { policy, mailNodes, applyEmailPolicy, validateDirectory, MP_WORKFLOW };
