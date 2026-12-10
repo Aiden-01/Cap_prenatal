@@ -4,16 +4,18 @@ import argparse
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 import tempfile
 
 from .engine import atomic_json, timestamp
-from .github import GitHub, Policy, attest
+from .github import GitHub, Policy, attest, valid_bearer_token
 from .release import Rejected, expect, read_object, require_sha
 
 
 CUSTODY = Path("/var/lib/cap-cicd-inspector")
 STOP = Path("/etc/cap-cicd-inspector/STOP")
+MAX_CREDENTIAL_BYTES = 4096
 
 
 def trusted_policy(path):
@@ -26,12 +28,23 @@ def trusted_policy(path):
 def systemd_read_token():
     directory = Path(os.environ.get("CREDENTIALS_DIRECTORY", ""))
     path = directory / "github-read-token"
-    expect(directory.is_absolute() and path.resolve() == path and path.is_file()
-           and path.stat().st_mode & 0o022 == 0 and 0 < path.stat().st_size <= 4096,
-           "unavailable-systemd-read-credential")
-    token = path.read_text(encoding="utf-8").strip()
-    expect(token and all(c.isascii() and (c.isalnum() or c == "_") for c in token),
-           "invalid-systemd-read-credential")
+    unavailable = "unavailable-systemd-read-credential"
+    try:
+        expect(directory.is_absolute() and directory.resolve(strict=True) == directory, unavailable)
+        # Validate the opened file and reject symlinks and pipes without blocking.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            # systemd can expose a root-owned LoadCredential file with mode 0440.
+            trusted_group = not (info.st_mode & 0o040) or info.st_uid == info.st_gid == 0
+            expect(stat.S_ISREG(info.st_mode) and info.st_mode & 0o037 == 0 and trusted_group
+                   and 0 < info.st_size <= MAX_CREDENTIAL_BYTES, unavailable)
+            payload = stream.read(MAX_CREDENTIAL_BYTES + 1)
+            expect(0 < len(payload) <= MAX_CREDENTIAL_BYTES, unavailable)
+    except (OSError, RuntimeError):
+        raise Rejected(unavailable) from None
+    token = payload.removesuffix(b"\n").decode("ascii", errors="replace")
+    expect(valid_bearer_token(token), "invalid-systemd-read-credential")
     return token
 
 

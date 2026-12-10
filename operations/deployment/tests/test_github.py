@@ -3,10 +3,12 @@ from dataclasses import replace
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 import zipfile
@@ -147,21 +149,102 @@ class GitHubTest(unittest.TestCase):
         with TemporaryDirectory() as root, patch("cap_deploy.github.subprocess.run") as run:
             path = Path(root) / "artifact.zip"
             path.write_bytes(b"fixture")
-            run.return_value.returncode = 1
-            with self.assertRaisesRegex(Rejected, "github-attestation-rejected"):
-                attest(policy(), candidate, path)
-            run.return_value.returncode = 0
+            version = Mock(returncode=0, stdout=b"gh version 2.106.0 (2026-11-25)")
+            certificate = {"sourceRepositoryIdentifier": "9",
+                           "runInvocationURI": "https://github.com/fixture/cap/actions/runs/31/attempts/2"}
+            result = Mock(returncode=0, stdout=json.dumps([{
+                "verificationResult": {"signature": {"certificate": certificate}}
+            }]).encode())
+            run.side_effect = [version, result]
             proof = attest(policy(), candidate, path)
             args = run.call_args.args[0]
             self.assertEqual(args[args.index("--signer-digest") + 1], SHA)
             self.assertEqual(args[args.index("--source-digest") + 1], SHA)
             self.assertEqual(args[args.index("--source-ref") + 1], BRANCH)
-            self.assertEqual(args[args.index("--signer-workflow") + 1], "fixture/cap/" + WORKFLOW_PATH)
+            self.assertEqual(args[args.index("--cert-identity") + 1],
+                             f"https://github.com/fixture/cap/{WORKFLOW_PATH}@{BRANCH}")
+            self.assertEqual(args[args.index("--cert-oidc-issuer") + 1], "https://token.actions.githubusercontent.com")
+            self.assertEqual(args[args.index("--predicate-type") + 1], "https://slsa.dev/provenance/v1")
             self.assertIn("--deny-self-hosted-runners", args)
             self.assertEqual(proof.run_id, 31)
             self.assertEqual(proof.source_ref, BRANCH)
             with self.assertRaisesRegex(Rejected, "release-source-ref-mismatch"):
                 Checkout(root).changes(SHA, SHA, replace(proof, source_ref="refs/heads/feature/candidate"))
+
+    def test_attestation_rejects_other_run_attempt_repository_and_invalid_result(self):
+        candidate = Candidate(SHA, 31, 2, 64, "4" * 64)
+        version = Mock(returncode=0, stdout=b"gh version 2.106.0 (2026-11-25)")
+        for run_id, attempt, repository in ((30, 2, "9"), (31, 1, "9"), (31, 2, "15")):
+            certificate = {"sourceRepositoryIdentifier": repository,
+                           "runInvocationURI": f"https://github.com/fixture/cap/actions/runs/{run_id}/attempts/{attempt}"}
+            result = Mock(returncode=0, stdout=json.dumps([{
+                "verificationResult": {"signature": {"certificate": certificate}}
+            }]).encode())
+            with self.subTest(run=run_id, attempt=attempt, repository=repository), patch(
+                "cap_deploy.github.subprocess.run", side_effect=[version, result]
+            ), self.assertRaisesRegex(Rejected, "github-attestation-invocation-mismatch"):
+                attest(policy(), candidate, "artifact.zip")
+        with patch("cap_deploy.github.subprocess.run", side_effect=[
+            version, Mock(returncode=0, stdout=b"[{}]")
+        ]), self.assertRaisesRegex(Rejected, "invalid-github-attestation-result"):
+            attest(policy(), candidate, "artifact.zip")
+
+    def test_attestation_verifier_error_discloses_only_fixed_diagnostic_and_exit_code(self):
+        candidate = Candidate(SHA, 31, 2, 64, "4" * 64)
+        version = Mock(returncode=0, stdout=b"gh version 2.106.0")
+        failed = Mock(returncode=1, stderr=b'sensitive\nError: verifying with issuer "sigstore.dev"')
+        with patch("cap_deploy.github.subprocess.run", side_effect=[version, failed]) as run:
+            with self.assertRaisesRegex(Rejected, "^github-attestation-rejected-sigstore-gh-2.106.0-exit-1$"):
+                attest(policy(), candidate, "artifact.zip", "synthetic-token")
+            self.assertNotIn("GH_TOKEN", run.call_args_list[0].kwargs["env"])
+            self.assertEqual(run.call_args.kwargs["env"]["GH_TOKEN"], "synthetic-token")
+            self.assertNotIn("synthetic-token", run.call_args.args[0])
+        with patch("cap_deploy.github.subprocess.run", return_value=Mock(
+            returncode=0, stdout=b"gh version 2.96.0"
+        )), self.assertRaisesRegex(Rejected, "github-attestation-verifier-version"):
+            attest(policy(), candidate, "artifact.zip")
+
+
+@unittest.skipUnless(os.environ.get("CAP_SIGSTORE_FIXTURE_DIR"), "requires the conserved bundles and ZIP")
+class SigstoreEncodingRegression(unittest.TestCase):
+    def test_official_bundle_verifies_and_mojibake_checkpoint_is_rejected(self):
+        fixture = Path(os.environ["CAP_SIGSTORE_FIXTURE_DIR"]).resolve(strict=True)
+        sha = "f25307a6d08cf57c974b27928851e2fbce658b51"
+        archive = fixture / f"cap-{sha}.zip"
+        official = fixture / "candidate-from-official-api.sigstore.json"
+        corrupted = fixture / "candidate.sigstore.json"
+        with archive.open("rb") as stream:
+            self.assertEqual(hashlib.file_digest(stream, "sha256").hexdigest(),
+                             "dc8951105a75d599f9819b94c8ad2fa1ac89ff774cd7b02600f0dc119447642b")
+
+        def checkpoint_marker(data):
+            entry, = json.loads(data)["verificationMaterial"]["tlogEntries"]
+            note = entry["inclusionProof"]["checkpoint"]["envelope"]
+            return note.split("\n\n", 1)[1].split(" ", 1)[0]
+
+        original = {path: path.read_bytes() for path in (official, corrupted)}
+        self.assertEqual(checkpoint_marker(original[official]), "\u2014")
+        self.assertEqual(checkpoint_marker(original[corrupted]), "\u00e2\u20ac\u201d")
+        repository = "Aiden-01/Cap_prenatal"
+        cmd = ["gh", "attestation", "verify", str(archive), "--repo", repository,
+               "--cert-identity", f"https://github.com/{repository}/{WORKFLOW_PATH}@{BRANCH}",
+               "--cert-oidc-issuer", "https://token.actions.githubusercontent.com",
+               "--predicate-type", "https://slsa.dev/provenance/v1",
+               "--source-ref", BRANCH, "--source-digest", sha, "--signer-digest", sha,
+               "--deny-self-hosted-runners"]
+        env = {key: value for key, value in os.environ.items()
+               if not key.upper().startswith(("GH_", "GITHUB_"))}
+        env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1")
+        for path, accepted in ((official, True), (corrupted, False)):
+            with self.subTest(bundle=path.name):
+                result = subprocess.run([*cmd, "--bundle", str(path)], env=env,
+                                        capture_output=True, timeout=60, check=False)
+                if accepted:
+                    self.assertEqual(result.returncode, 0, "official bundle must verify against the same ZIP")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b'Error: verifying with issuer "sigstore.dev"', result.stderr)
+                self.assertEqual(path.read_bytes(), original[path])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ adaptador nativo restringido al Ubuntu aislado. Los scripts de lab/ comprueban
 el marcador del invitado antes de aprovisionar o instalar unidades. Las
 plantillas de instalación permanecen separadas del workflow de CI.
 El [procedimiento de fase 3](../../docs/CPREN_140_FASE3_OPERACION.md) recoge
-la selección de Node 24.20.0, los controles de integración y el futuro piloto.
+los controles de integración y el futuro piloto. El [seguimiento de CPREN-140](../../docs/CPREN_140_ATESTACION_E_IDENTIDAD.md)
+describe la validación de Node 24.23.0 y la identidad de lectura.
 
 ## Activación manual de ensayo
 
