@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.23.0'
+          node-version: '24.24.0'
           package-manager-cache: false
       - run: npm ci
       - run: npm test
@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.23.0'
+          node-version: '24.24.0'
           package-manager-cache: false
       - run: npm ci
       - run: npm ci --ignore-scripts
@@ -85,7 +85,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.23.0'
+          node-version: '24.24.0'
           package-manager-cache: false
       - run: node --test backend/test/n8nEmailSenders.test.js backend/test/n8nRecipients.test.js backend/test/n8nSchedules.test.js operations/backup-monitor/workflow.test.cjs
       - run: node operations/backup-monitor/build-workflow.cjs --check
@@ -109,7 +109,7 @@ jobs:
           ref: ${{ github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.23.0'
+          node-version: '24.24.0'
           package-manager-cache: false
       - run: npm ci
         working-directory: frontend
