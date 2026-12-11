@@ -1,15 +1,20 @@
 # CPREN-140 | Integración, instalación y primer piloto
 
-## Runtime validado
+## Runtime de CAP para CI y el piloto
 
-CAP Prenatal usa Node 24.23.0 (Krypton LTS) como objetivo de validación.
+El objetivo para CI y CAP en producción es Node 24.24.0 (Krypton LTS),
+que incorpora los parches de seguridad publicados el 9 de diciembre de 2026.
+En el laboratorio se instala el binario oficial en un prefijo separado y se
+conserva Node 24.23.0 para comparar resultados y ensayar el retorno.
+[Publicación oficial de Node 24.24.0](https://nodejs.org/en/blog/release/v24.24.0).
+
 Node 24.20.0 corresponde a los ensayos históricos descritos abajo. Node 22.23.5 queda como
 referencia de fase 2 y para reproducir sus artefactos. La instalación del
 runtime, el entorno de PM2 y Chromium de CAP tienen rutas explícitas e
 independientes del runtime de n8n. Node 24 prolonga el soporte hasta abril de
 2028. Esta decisión no cambia ningún binario del servidor.
 
-En el Ubuntu aislado, Node 24 aprobó las instalaciones mediante ambos
+En la validación anterior en Ubuntu aislado, Node 24.23.0 aprobó las instalaciones mediante ambos
 lockfiles, 1.432 pruebas de backend, 193 pruebas de Node del frontend y 327
 de Vitest, lint y build. La suite estándar de backend dejó 63 pruebas
 optativas omitidas. Se ejecutaron además cinco pruebas de PDF, incluidas las
@@ -188,7 +193,7 @@ que deben confirmarse en el preflight de ese día.
 
 | Orden | Acción y condición de avance |
 | --- | --- |
-| 1. Ventanas separadas | En una ventana previa y autorizada, probar y configurar Node 24.23.0 o el parche posterior aprobado en un prefijo dedicado para CAP. Verificar firma y checksum oficiales, lockfiles, dependencias nativas y Chromium. Reiniciar solo `cap-prenatal-api` usando el binario explícito. Validar PM2, API, PDF y regresiones. Mantener el plan de retorno al binario anterior. Cerrar esa ventana antes del primer corte automatizado |
+| 1. Ventanas separadas | En una ventana previa y autorizada, probar y configurar Node 24.24.0 o el parche posterior aprobado en un prefijo dedicado para CAP. Verificar firma y checksum oficiales, lockfiles, dependencias nativas y Chromium. Reiniciar solo `cap-prenatal-api` usando el binario explícito. Validar PM2, API, PDF y regresiones. Mantener el plan de retorno al binario anterior. Cerrar esa ventana antes del primer corte automatizado |
 | 2. Selección | El SHA exacto se fija después del merge autorizado, del run de main y de la aprobación de promoción. No reutilizar el SHA de la rama de ensayo. Preferir un primer candidato de frontend con backend y esquema compatibles. Confirmar checkout y SHA activo real, cinco gates, procedencia, tamaño y ventana de 14 días del ZIP |
 | 3. Controles previos | Validar salud, TLS, recursos, servicios, permisos, espacio e inodos, PM2 y runtimes separados. Leer la huella esperada de PostgreSQL y verificar que no existan migraciones. Mantener STOP hasta que el operador autorice la etapa manual. Resolver divergencias, journal pendiente y reglas sin comprobar antes de continuar |
 | 4. Respaldo | Identificar el estable anterior en la custodia CPREN-131. Generar un paquete recuperable de los componentes a modificar, verificar SHA-256 y realizar un ensayo de restauración aislado. Verificar espacio disponible para el corte, los dos estados y el rollback. Evitar migraciones en la primera entrega |
