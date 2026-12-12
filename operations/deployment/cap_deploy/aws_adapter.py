@@ -29,19 +29,16 @@ class AWS:
     policy_dir = Path("/etc/cap-prenatal-promoter")
     inbox = Path("/var/lib/cap-cicd-inspector")
     checkout = Path("/var/lib/cap-prenatal-deployments/checkout")
-    frontend = Path("/home/ubuntu/cap_prenatal/frontend/dist")
-    backend = Path("/home/ubuntu/cap_prenatal/backend/src")
-    node = Path("/opt/cap-prenatal/node-v24.24.0-linux-x64/bin/node")
-    pm2_service = "pm2-ubuntu.service"
-    pm2_home = Path("/home/ubuntu/.pm2")
-    pm2_command = Path("/usr/bin/pm2")
-    app_user = "ubuntu"
-    app = "cap-prenatal-api"
+    frontend = Path("/srv/cap-prenatal/frontend/dist")
+    backend = Path("/srv/cap-prenatal/backend/src")
+    node = Path("/srv/cap-prenatal/runtime/node-v24.24.0-linux-x64/bin/node")
+    service = "cap-prenatal-api.service"
+    app_user = "cap-app"
     https = "https://prenatal.hercor-nexus.com"
     tls_resolve = "prenatal.hercor-nexus.com:443:127.0.0.1"
     direct_api = "http://127.0.0.1:3335/api/health"
     n8n_health = "http://127.0.0.1:5678/healthz"
-    neighbours = ("cap-prenatal-n8n.service", "postgresql@16-main.service")
+    neighbours = ("pm2-ubuntu.service", "cap-prenatal-n8n.service", "postgresql@16-main.service")
     order = ("backend", "frontend")
 
     def __init__(self):
@@ -124,28 +121,21 @@ class AWS:
         expect(data[-3:] == b"200", "promoter-http-unhealthy")
         return data[:-3]
 
-    def pm2(self, operation):
-        user = pwd.getpwnam(self.app_user)
-        for name in ("rpc.sock", "pub.sock"):
-            info = (self.pm2_home / name).lstat()
-            expect(stat.S_ISSOCK(info.st_mode) and info.st_uid == user.pw_uid, "inactive-pm2-socket")
-        daemon = self.run(["/usr/bin/systemctl", "show", "--property=MainPID", "--value", self.pm2_service],
-                          maximum=64).strip()
-        expect(daemon.isdigit() and int(daemon) > 1 and Path("/proc", daemon.decode()).stat().st_uid == user.pw_uid,
-               "inactive-pm2-daemon")
-        return self.run(["/usr/sbin/runuser", "-u", self.app_user, "--", "/usr/bin/env", "-i",
-                         f"HOME={user.pw_dir}", f"PM2_HOME={self.pm2_home}", "PATH=/usr/bin:/bin",
-                         str(self.pm2_command), operation, self.app], seconds=20)
+    def restart_api(self):
+        self.run(["/usr/bin/systemctl", "restart", self.service], seconds=30)
 
     def api_pid(self):
-        pid = self.pm2("pid").strip()
+        pid = self.run(["/usr/bin/systemctl", "show", "--property=MainPID", "--value", self.service],
+                       maximum=64).strip()
         expect(pid.isdigit() and int(pid) > 1, "inactive-cap-api")
         process = Path("/proc", pid.decode())
+        arguments = (process / "cmdline").read_bytes().split(b"\x00")[:-1]
         expect(process.stat().st_uid == pwd.getpwnam(self.app_user).pw_uid
                and (process / "exe").resolve(strict=True) == self.node
                and (process / "cwd").resolve(strict=True) == self.backend.parent
-               and (process / "cmdline").read_bytes().split(b"\x00")[0].endswith(
-                   os.fsencode(self.backend / "index.js")), "unexpected-cap-api-process")
+               and arguments == [os.fsencode(self.node), b"--env-file=/run/credentials/"
+                                 + self.service.encode() + b"/backend.env",
+                                 os.fsencode(self.backend / "index.js")], "unexpected-cap-api-process")
         return int(pid)
 
     def neighbours_state(self):
@@ -166,8 +156,21 @@ class AWS:
                 self.public_path(component)
         expect(self.node.is_file() and self.run([str(self.node), "--version"], maximum=100).strip() == b"v24.24.0",
                "missing-dedicated-node-runtime")
-        expect(self.backend.stat().st_dev == self.frontend.stat().st_dev == self.root.stat().st_dev,
-               "promoter-filesystems-differ")
+        expect(self.backend.stat().st_dev == self.frontend.stat().st_dev == self.staging.stat().st_dev
+               == self.root.stat().st_dev, "promoter-filesystems-differ")
+        dependencies = self.backend.parent / "node_modules"
+        self.public_path(dependencies)
+        for path in dependencies.rglob("*"):
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                target = path.resolve(strict=True)
+                expect(info.st_uid == 0 and target.is_relative_to(dependencies),
+                       "unsafe-dependency-link")
+                self.public_path(target)
+            else:
+                self.public_path(path)
+                expect(stat.S_ISDIR(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1),
+                       "unsafe-dependency-entry")
 
     def live_files(self):
         result = {}
@@ -242,6 +245,8 @@ class AWS:
                         item.chmod(0o755 if item.is_dir() else 0o644)
                     sync_tree(donor)
                     exchange(live, donor)
+                    sync_directory(live.parent)
+                    sync_directory(work)
 
     @staticmethod
     def check_candidate(state, sha):
@@ -320,7 +325,7 @@ class AWS:
             package, expected = self.release(pending["old"])
             self.swap(package, pending["scope"], rollback=True)
             if "backend" in pending["scope"]:
-                self.pm2("restart")
+                self.restart_api()
             self.check_live(expected)
             expect(self.neighbours_state() == neighbours, "rollback-neighbour-state-changed")
         except (Rejected, OSError, ValueError, subprocess.TimeoutExpired) as error:
@@ -359,6 +364,7 @@ class AWS:
 
     def operate(self, action, candidate=None):
         with self.locked():
+            expect(not os.path.lexists(self.root / "maintenance.pending"), "administrative-maintenance-pending")
             if action == "initialize":
                 return self.initialize()
             if action == "recover":
@@ -415,7 +421,7 @@ class AWS:
             try:
                 self.swap(package, scope)
                 if "backend" in scope:
-                    self.pm2("restart")
+                    self.restart_api()
                 pid = self.check_live(proposed, previous_pid=initial_pid, restarted="backend" in scope)
                 expect(self.neighbours_state() == neighbours, "cutover-neighbour-state-changed")
             except (Rejected, OSError, ValueError, subprocess.TimeoutExpired) as error:

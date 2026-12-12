@@ -1,0 +1,36 @@
+[Unit]
+Description=CAP Prenatal API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=cap-app
+Group=cap-app
+WorkingDirectory=/srv/cap-prenatal/backend
+LoadCredential=backend.env:/etc/cap-prenatal/backend.env
+ExecStart=/srv/cap-prenatal/runtime/node-v24.24.0-linux-x64/bin/node --env-file=%d/backend.env /srv/cap-prenatal/backend/src/index.js
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/cap-prenatal-api
+Environment=XDG_CACHE_HOME=/var/cache/cap-prenatal-api
+Environment=XDG_RUNTIME_DIR=/run/cap-prenatal-api
+Environment=PUPPETEER_CACHE_DIR=/srv/cap-prenatal/runtime/puppeteer
+Environment=PUPPETEER_EXECUTABLE_PATH=/srv/cap-prenatal/runtime/puppeteer/chrome/chrome
+StateDirectory=cap-prenatal-api
+CacheDirectory=cap-prenatal-api
+RuntimeDirectory=cap-prenatal-api
+StateDirectoryMode=0700
+CacheDirectoryMode=0700
+RuntimeDirectoryMode=0700
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=25
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

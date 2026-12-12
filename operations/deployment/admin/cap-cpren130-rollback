@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [[ $EUID -ne 0 || $# -ne 1 ]]; then
+    printf '%s\n' 'Usage (root): cap-cpren130-rollback probe|probe-hold|check|apply-frontend' >&2
+    exit 2
+fi
+case "$1" in probe|probe-hold|check|apply-frontend) ;; *) exit 2 ;; esac
+
+source /usr/local/libexec/cap-cpren131-lock.sh
+cpren131_acquire
+case "$1" in
+    probe|probe-hold)
+        printf 'lock_acquired=%s\n' "$CPREN131_LOCK_ID"
+        if [[ $1 = probe-hold ]]; then IFS= read -r -t 15 _ || true; fi
+        exit 0
+        ;;
+esac
+
+cd /usr/local/lib/cap-prenatal-promoter
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback check "$CPREN131_FD"
+if [[ $1 = check ]]; then exit 0; fi
+
+cpren131_require_clear
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback preflight "$CPREN131_FD"
+cpren131_begin cpren130-frontend
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback apply "$CPREN131_FD"
+cpren131_finish

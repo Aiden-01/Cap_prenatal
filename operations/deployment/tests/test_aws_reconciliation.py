@@ -69,6 +69,16 @@ class ReviewGraph(GraphFixture):
             self.checkout.changes(self.active, self.pilot, self.approval(self.infra),
                                   reconcile_infrastructure=True)
 
+    def test_only_named_extensionless_admin_entry_is_reviewable(self):
+        self.git("checkout", "--detach", self.infra)
+        wrapper = "operations/deployment/admin/cap-cpren130-rollback"
+        approved = self.commit({wrapper: "# reviewed recovery"}, "reviewed recovery")
+        rows = self.checkout.reviewed_infrastructure(self.infra, approved)
+        self.assertEqual([row[0] for row in rows], [wrapper])
+        unknown = self.commit({wrapper + "-other": "# unknown entry"}, "unknown entry")
+        with self.assertRaisesRegex(Rejected, "infrastructure-reconciliation-out-of-scope"):
+            self.checkout.reviewed_infrastructure(self.infra, unknown)
+
     def test_review_cannot_advance_over_pending_application_or_config(self):
         guarded = self.commit({"backend/src/db/query.js": "synthetic query",
                                "backend/src/config/app.js": "synthetic config",
