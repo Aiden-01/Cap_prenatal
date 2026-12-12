@@ -66,6 +66,10 @@ SHA-256 del paquete de evidencia local `51c4f112a95df7a087ec34ae5b9edacf96e4b9c1
 
 ## Transición de permisos y lock CPREN-131
 
+La tabla siguiente conserva el diagnóstico histórico. La [transición dedicada CPREN-140](cpren140-transicion.md) sustituye la propuesta de proteger el home compartido. Para AWS rige el diagnóstico de [permisos actuales](cpren140-permisos.md) hasta aprobar y ejecutar la ventana dedicada.
+
+La entrada de recuperación de CPREN-130, la coordinación de la ventana Node y el tratamiento del estado incierto se describen en el [procedimiento del lock común](cpren131-lock.md).
+
 El perímetro de escritura se cambia con STOP presente y las operaciones de despliegue suspendidas. Guardar previamente un inventario firmado de rutas, tipo, UID/GID, modo, ACL, dispositivo e inodo. Registrar por separado las rutas que pueden crearse durante la ventana. Verificar el UID efectivo de Nginx y de CAP antes de aplicar la tabla. Los modos «por verificar» se obtienen con `stat` y `getfacl -cp` al inicio de la propia ventana.
 
 | Ruta | Propietario y modo observado en AWS | Propuesta | Acceso efectivo |

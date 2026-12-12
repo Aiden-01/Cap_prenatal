@@ -1,0 +1,7 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# Ubuntu restricts unprivileged user namespaces. Permit only this protected executable.
+profile cap-prenatal-chromium /srv/cap-prenatal/runtime/puppeteer/chrome/chrome flags=(unconfined) {
+  userns,
+}

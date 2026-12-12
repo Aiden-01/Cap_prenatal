@@ -168,7 +168,8 @@ class Checkout:
             old_mode, new_mode, old_blob, new_blob, _ = header[1:].decode("ascii").split()
             name = PurePosixPath(path).name
             deployment = path.startswith("operations/deployment/") and (
-                path.endswith((".py", ".sh", ".md", ".example", ".service", ".timer"))
+                (path.endswith((".py", ".sh", ".md", ".example", ".service", ".timer"))
+                 or path == "operations/deployment/admin/cap-cpren130-rollback")
                 and not FORBIDDEN.search(name))
             ci = path in {WORKFLOW_PATH, ".github/CODEOWNERS", ".github/workflows/n8n-email-policy.yml"}
             expect((deployment or ci) and all(mode in {"000000", "100644", "100755"}
