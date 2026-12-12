@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App';
@@ -53,7 +53,7 @@ test('cierre manual y recarga muestran login claro, y volver a entrar recupera e
   fireEvent.change(screen.getByPlaceholderText('Ingresa tu contraseña'), { target: { value: 'Sintetica9!' } });
   fireEvent.click(ingresar);
   await screen.findByRole('button', { name: 'Menú de perfil' });
-  expect(isDark()).toBe(true);
+  await waitFor(() => expect(isDark()).toBe(true));
 });
 
 test('el selector segmentado refleja el tema activo y conserva la elección de cada cuenta', async () => {
