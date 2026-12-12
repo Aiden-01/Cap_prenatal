@@ -184,7 +184,7 @@ class GitHub:
         expect(positive(artifact.get("size_in_bytes")) <= MAX_ENVELOPE, "github-artifact-too-large")
         return Candidate(sha, run_id, attempt, positive(artifact.get("id")), digest[7:])
 
-    def download(self, candidate, directory):
+    def download(self, candidate, directory, *, retain_envelope=False):
         # GitHub sends a signed URL. Explicit redirect handling ensures the API
         # Authorization header is never sent to blob storage or a second hop.
         path = f"{self.root}/actions/artifacts/{candidate.artifact_id}/zip"
@@ -219,6 +219,13 @@ class GitHub:
                         copy_checked(body, output, MAX_COMPRESSED)
             except (zipfile.BadZipFile, RuntimeError, NotImplementedError) as error:
                 raise Rejected("invalid-github-artifact-envelope") from error
+            if retain_envelope:
+                envelope.seek(0)
+                with (directory / "envelope.zip").open("xb") as output:
+                    expect(copy_checked(envelope, output, MAX_ENVELOPE) == candidate.envelope_digest,
+                           "github-envelope-digest-mismatch")
+                    output.flush()
+                    os.fsync(output.fileno())
             return archive_path
 
 
@@ -240,8 +247,10 @@ def copy_checked(source, target, limit):
     return digest.hexdigest()
 
 
-def attest(policy, candidate, archive, token=None):
+def attest(policy, candidate, archive, token=None, *, bundle=None, roots=None):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith(("GH_", "GITHUB_"))}
+    if bundle is not None:
+        env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/nonexistent", "LC_ALL": "C"}
     env.update(GH_HOST="github.com", GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
     repo_uri = f"https://github.com/{policy.repository}"
     # Require a version with the fixed literal SAN check.
@@ -255,6 +264,7 @@ def attest(policy, candidate, archive, token=None):
     expect(version.returncode == 0 and match and tuple(map(int, match.groups())) >= (2, 106, 0),
            "github-attestation-verifier-version")
     version_label = ".".join(str(int(part)) for part in match.groups())
+    expect((bundle is None) == (roots is None), "incomplete-offline-verification")
     if token:
         env = {**env, "GH_TOKEN": token}
     cmd = ["gh", "attestation", "verify", str(archive), "--repo", policy.repository,
@@ -263,6 +273,8 @@ def attest(policy, candidate, archive, token=None):
            "--signer-digest", candidate.sha,
            "--source-ref", BRANCH, "--source-digest", candidate.sha,
            "--deny-self-hosted-runners", "--format", "json"]
+    if bundle is not None:
+        cmd.extend(["--bundle", str(bundle), "--custom-trusted-root", str(roots)])
     try:
         result = subprocess.run(cmd, env=env, capture_output=True, timeout=45, check=False)
     except (OSError, subprocess.TimeoutExpired):
