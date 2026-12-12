@@ -19,7 +19,10 @@ import { consumeAuthNotice, useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/errorMessage";
 import { useFieldErrors } from "../hooks/useFieldErrors";
 import { safeReturn } from "../utils/safeReturn";
+import { getWebBuildId } from "../utils/webBuildId";
 import AccountEmailDialog from "../components/AccountEmailDialog";
+
+const webBuildId = getWebBuildId();
 
 const FIELD_LABELS = {
   username: "Usuario",
@@ -289,6 +292,7 @@ export default function Login() {
         <p className="login-footnote">
           <span>MINISTERIO DE SALUD PÚBLICA Y ASISTENCIA SOCIAL</span>
           <small>Dirección Departamental de Salud de Petén · Área Sur Oriente</small>
+          {webBuildId && <small>Versión web {webBuildId}</small>}
         </p>
       </div>
       {recoveryOpen && <AccountEmailDialog onClose={() => setRecoveryOpen(false)} />}
