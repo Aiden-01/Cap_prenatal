@@ -19,6 +19,7 @@ from urllib.request import build_opener
 
 from .engine import atomic_json, fingerprints, timestamp
 from .github import NoRedirect
+from .promotion import authorize
 from .release import COMPONENTS, MAX_COMPRESSED, Rejected, expect, read_object, require_sha, unpack
 
 
@@ -292,7 +293,16 @@ class LinuxLab:
         self.trace(trace, "finished")
         return trace
 
-    def publish(self, checkout, approved, artifact, *, crash=False):
+    def publish_authorized(self, checkout, approved, artifact, *, permit, signature,
+                           key, envelope, crash=False):
+        return self.publish(checkout, approved, artifact, crash=crash,
+                            _authorize=lambda: authorize(self.root, permit, signature, key,
+                                                         approved, artifact, envelope))
+
+    def publish(self, checkout, approved, artifact, *, crash=False, _authorize=None):
+        """Exercise synthetic publication. Authorized drills use publish_authorized."""
+        expect(_authorize is not None or approved.repository == "fixture/cap",
+               "promotion-authorization-required")
         with (self.root / "lock").open("r+b") as lock:
             take_lock(lock)
             state = self.state()
@@ -300,6 +310,7 @@ class LinuxLab:
                 return {"status": "recovery-required"}
             if self.stopped():
                 return {"status": "emergency-stop"}
+            authorization = _authorize() if _authorize is not None else None
             target, old = approved.sha, state["active"]
             if target in state["failed"]:
                 return {"status": "failed-sha-blocked"}
@@ -318,6 +329,9 @@ class LinuxLab:
                      "backup": f"releases/{old}", "run": approved.run_id, "attempt": approved.attempt}
             pending = {"old": old, "new": target, "parts": parts, "phase": "preparing"}
             start = time.monotonic()
+            if authorization is not None:
+                authorization.consume()
+                trace["promotion_permit"] = authorization.permit_id
             self.trace(trace, "verified-old-release")
             state["pending"] = pending
             atomic_json(self.state_file, state)

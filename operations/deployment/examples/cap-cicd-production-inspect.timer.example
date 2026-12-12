@@ -1,5 +1,6 @@
 [Unit]
 Description=CAP Prenatal read-only inspection schedule
+ConditionPathExists=/etc/cap-cicd-inspector/READY
 ConditionPathExists=!/etc/cap-cicd-inspector/STOP
 
 [Timer]
