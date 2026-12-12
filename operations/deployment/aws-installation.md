@@ -1,5 +1,7 @@
 # Instalación del promotor CAP en AWS
 
+La [guía operativa de producción](../../docs/CPREN_140_OPERACION_PRODUCTIVA.md) registra el estado instalado y el procedimiento de operación diaria desde el piloto del 12 de diciembre de 2026.
+
 CPREN-140 · Procedimiento para una futura ventana autorizada. Estado **NO-GO**. El diagnóstico del 11 de diciembre de 2026 fue de solo lectura. La instalación, el cambio de runtime y el primer corte requieren autorizaciones de ventana separadas.
 
 ## Inventario y condiciones de parada
