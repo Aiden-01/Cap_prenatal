@@ -3,6 +3,7 @@
 readonly CPREN131_ROOT=/var/lib/cap-prenatal-deployments
 readonly CPREN131_LOCK="$CPREN131_ROOT/lock"
 readonly CPREN131_PENDING="$CPREN131_ROOT/maintenance.pending"
+readonly CPREN131_PROMOTION_STATE="$CPREN131_ROOT/promotion-state.json"
 
 cpren131_lock_identity() {
     /usr/bin/stat -Lc '%d:%i:%u:%g:%a:%h:%f' -- "$1"
@@ -27,17 +28,43 @@ cpren131_acquire() {
     readonly CPREN131_LOCK_ID="$fd_id"
 }
 
+cpren131_require_promotion_clear() {
+    if [[ ! -v CPREN131_LOCK_ID ]]; then return 2; fi
+    if [[ ! -e $CPREN131_PROMOTION_STATE && ! -L $CPREN131_PROMOTION_STATE ]]; then return 0; fi
+    /usr/bin/python3 -I - "$CPREN131_PROMOTION_STATE" <<'PY'
+import json
+import re
+import stat
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077
+            or info.st_nlink != 1):
+        raise ValueError()
+    state = json.loads(path.read_text())
+    if (not isinstance(state, dict) or not re.fullmatch(r"[0-9a-f]{40}", state.get("active", ""))
+            or "pending" not in state or state["pending"] is not None):
+        raise ValueError()
+except (OSError, ValueError, TypeError):
+    sys.exit("CPREN-131: reconcile the promotion journal")
+PY
+}
+
 cpren131_require_clear() {
     if [[ ! -v CPREN131_LOCK_ID || -e $CPREN131_PENDING || -L $CPREN131_PENDING ]]; then
         printf '%s\n' 'CPREN-131: acquire the lock or reconcile pending maintenance' >&2
         return 2
     fi
+    cpren131_require_promotion_clear
 }
 
 cpren131_begin() {
     cpren131_require_clear || return "$?"
     case ${1-} in
-        node-runtime|cpren130-frontend|cpren130-full) ;;
+        node-runtime|cap-perimeter|cpren130-frontend|cpren130-full) ;;
         *) return 2 ;;
     esac
     ( umask 077; set -o noclobber; printf '%s %s pid=%s\n' "$1" "$(/usr/bin/date -u +%FT%TZ)" "$$" >"$CPREN131_PENDING" ) || return 2

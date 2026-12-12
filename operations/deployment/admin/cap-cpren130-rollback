@@ -18,20 +18,12 @@ case "$1" in
         ;;
 esac
 
-package="$CPREN131_ROOT/releases/20261201T032107Z-CPREN-130-9aabeae24e78"
-test "$(/usr/bin/realpath -e -- "$package")" = "$package"
-test "$(/usr/bin/stat -c '%u:%g:%a' -- "$package")" = 0:0:700
-test "$(/usr/bin/sha256sum -- "$package/package.sha256" | /usr/bin/cut -d' ' -f1)" = c7f47ce9c2f02c6ddaa7b8f99ceb285e0d73e5018040acfd4876de7d3fb73971
-( cd "$package"; /usr/bin/sha256sum --check --strict --quiet package.sha256 )
-/usr/bin/bash "$package/rollback.sh" check
+cd /usr/local/lib/cap-prenatal-promoter
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback check "$CPREN131_FD"
 if [[ $1 = check ]]; then exit 0; fi
 
-# This is a real frontend rollback for a separately authorized window.
+cpren131_require_clear
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback preflight "$CPREN131_FD"
 cpren131_begin cpren130-frontend
-/usr/bin/bash "$package/rollback.sh" apply-frontend-production
-expected=$(/usr/bin/sha256sum "$package/dist-backup/index.html" | /usr/bin/cut -d' ' -f1)
-served=$(/usr/bin/curl -qfsS --max-time 10 --noproxy '*' --resolve prenatal.hercor-nexus.com:443:127.0.0.1 https://prenatal.hercor-nexus.com/ | /usr/bin/sha256sum | /usr/bin/cut -d' ' -f1)
-test "$expected" = "$served"
-test "$(/usr/bin/curl -qfsS --max-time 6 -o /dev/null -w '%{http_code}' http://127.0.0.1:3335/api/health)" = 200
-test "$(/usr/bin/curl -qfsS --max-time 6 -o /dev/null -w '%{http_code}' https://prenatal.hercor-nexus.com/api/health)" = 200
+/usr/bin/python3 -Es -m cap_deploy.historical_rollback apply "$CPREN131_FD"
 cpren131_finish
