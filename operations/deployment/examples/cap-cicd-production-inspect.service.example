@@ -3,6 +3,7 @@ Description=CAP Prenatal candidate inspection (read-only)
 Wants=network-online.target
 Requires=cap-cicd-github-read-credential.service
 After=network-online.target cap-cicd-github-read-credential.service
+ConditionPathExists=/etc/cap-cicd-inspector/READY
 ConditionPathExists=/etc/cap-cicd-inspector/policy.json
 ConditionPathExists=!/etc/cap-cicd-inspector/STOP
 

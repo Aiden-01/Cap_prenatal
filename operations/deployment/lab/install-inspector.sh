@@ -8,6 +8,14 @@ if ! id cap-inspect >/dev/null 2>&1; then
     useradd --system --user-group --no-create-home --shell /usr/sbin/nologin cap-inspect
 fi
 install -d -m 0755 /opt/cpren-cicd-inspector /opt/cpren-cicd-inspector/cap_deploy /etc/cap-cicd-inspector
+if [[ ! -e /etc/cap-cicd-inspector/STOP && ! -L /etc/cap-cicd-inspector/STOP ]]; then
+    install -o root -g root -m 0644 /dev/null /etc/cap-cicd-inspector/STOP
+fi
+systemctl disable --now cap-cicd-inspector.timer 2>/dev/null || {
+    if systemctl is-enabled --quiet cap-cicd-inspector.timer || systemctl is-active --quiet cap-cicd-inspector.timer; then
+        exit 1
+    fi
+}
 install -d -m 0700 -o cap-inspect -g cap-inspect /var/lib/cap-cicd-inspector
 for module in __init__.py agent.py github.py engine.py release.py; do
     install -m 0644 "$here/../cap_deploy/$module" "/opt/cpren-cicd-inspector/cap_deploy/$module"
@@ -29,5 +37,5 @@ cat >/etc/systemd/system/cap-cicd-inspector.timer.d/10-lab-first-fire.conf <<'UN
 OnActiveSec=12s
 UNIT
 systemctl daemon-reload
-systemctl enable --now cap-cicd-inspector.timer
-systemctl list-timers cap-cicd-inspector.timer --no-pager
+test "$(systemctl is-enabled cap-cicd-inspector.timer || true)" = disabled
+! systemctl is-active --quiet cap-cicd-inspector.timer
