@@ -39,9 +39,9 @@ def trusted_key(path):
     return path
 
 
-def signed_record(permit, signature, key):
+def signed_record(permit, signature, key, *, payload_limit=PERMIT_LIMIT):
     expect(permit is not None and signature is not None, "promotion-authorization-required")
-    payload = bounded_file(permit, PERMIT_LIMIT)
+    payload = bounded_file(permit, payload_limit)
     signature_bytes = bounded_file(signature, 64)
     expect(len(signature_bytes) == 64, "invalid-promotion-signature")
     with tempfile.TemporaryDirectory(prefix="cap-promotion-signature-") as folder:

@@ -19,9 +19,9 @@ from .engine import atomic_json, fingerprints, timestamp
 from .github import Policy
 from .handoff import KEY, admit, verify
 from .linux_lab import Assets, exchange, sync_directory, sync_tree, take_lock
-from .promotion import authorize, trusted_key
-from .release import (MAX_COMPRESSED, MAX_EXPANDED, Checkout, Rejected, expect, read_object,
-                      require_sha, sha256, unpack)
+from .promotion import authorize, signed_record, target_identity, trusted_key
+from .release import (MAX_COMPRESSED, MAX_DESCRIPTOR, MAX_EXPANDED, Checkout, Rejected, expect,
+                      read_object, require_sha, sha256, unpack)
 
 
 class AWS:
@@ -88,7 +88,15 @@ class AWS:
     def state(self):
         self.private(self.state_file)
         data = read_object(self.state_file)
-        require_sha(data.get("active"))
+        active = require_sha(data.get("active"))
+        data.setdefault("cursor", active)
+        require_sha(data["cursor"])
+        recorded = data.setdefault("failures", [])
+        expect(isinstance(recorded, list), "invalid-failure-history")
+        for entry in recorded:
+            expect(isinstance(entry, dict) and isinstance(entry.get("permit"), str)
+                   and re.fullmatch(r"[0-9a-f]{32}", entry["permit"]), "invalid-failure-history")
+            require_sha(entry.get("sha"))
         pending = data.get("pending")
         if pending is not None:
             expect(isinstance(pending, dict) and pending.get("old") == data["active"]
@@ -235,9 +243,77 @@ class AWS:
                     sync_tree(donor)
                     exchange(live, donor)
 
+    @staticmethod
+    def check_candidate(state, sha):
+        expect(not any(entry["sha"] == sha and "clearance" not in entry
+                       for entry in state["failures"]), "failed-sha-blocked")
+
+    @staticmethod
+    def check_backend(before, candidate):
+        for name in ("backend/package.json", "backend/package-lock.json"):
+            expect(candidate.get(name) == before[name], "dependency-change-requires-manual-review")
+        prefixes = ("backend/src/db/", "backend/src/config/")
+        expected = {name: digest for name, digest in before.items() if name.startswith(prefixes)}
+        actual = {name: digest for name, digest in candidate.items() if name.startswith(prefixes)}
+        expect(actual == expected, "schema-or-configuration-requires-manual-review")
+
+    def administrative_change(self, action, state):
+        expect(os.path.lexists(self.root / "STOP"), "administrative-change-requires-stop")
+        expect(state["pending"] is None, "global-recovery-required")
+        identity = self.policy_dir / action
+        permit, signature = identity.with_suffix(".json"), identity.with_suffix(".sig")
+        self.private(permit)
+        self.private(signature)
+        if action == "reconcile-infrastructure":
+            record = signed_record(permit, signature, self.signer, payload_limit=MAX_DESCRIPTOR)
+        else:
+            record = signed_record(permit, signature, self.signer)
+        policy = Policy.read(read_object(trusted_key(self.policy)))
+        common = {"schema": 1, "operation": action, "destination": target_identity(self.root),
+                  "repository": policy.repository}
+        evidence = record.get("evidence")
+        expect(all(record.get(key) == value for key, value in common.items())
+               and isinstance(evidence, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", evidence),
+               "invalid-administrative-authorization")
+        if action == "reconcile-infrastructure":
+            fields = {"active", "cursor", "target", "workflow_blob", "changes"}
+            expect(set(record) == set(common) | fields | {"evidence"}
+                   and record["active"] == state["active"] and record["cursor"] == state["cursor"]
+                   and record["workflow_blob"] == policy.workflow_blob, "infrastructure-review-state-mismatch")
+            target = require_sha(record["target"])
+            self.verify_runtime()
+            checkout = Checkout(self.checkout)
+            checkout.verify_target(target, policy.repository, policy.workflow_blob)
+            expect(state["cursor"] != target and checkout.ancestor(state["cursor"], target),
+                   "obsolete-or-divergent-target")
+            checkout.reviewed_infrastructure(state["active"], target)
+            expected = checkout.reviewed_infrastructure(state["cursor"], target)
+            expect(expected and record["changes"] == expected, "infrastructure-review-diff-mismatch")
+            _, files = self.release(state["active"])
+            self.check_live(files)
+            state["cursor"] = target
+            audit_id = target
+        else:
+            expect(set(record) == set(common) | {"sha", "failed_permit", "evidence"},
+                   "invalid-administrative-authorization")
+            sha = require_sha(record["sha"])
+            entry = next((row for row in state["failures"] if row["sha"] == sha
+                          and row["permit"] == record["failed_permit"] and "clearance" not in row), None)
+            expect(entry is not None, "failure-not-open")
+            entry["clearance"] = {"evidence": evidence, "recorded_at": timestamp()}
+            audit_id = entry["permit"]
+        atomic_json(self.root / "logs" / f"{action}-{audit_id}.json",
+                    {"authorization": record, "recorded_at": timestamp()})
+        atomic_json(self.state_file, state)
+        return {"status": action + "-recorded", "active": state["active"], "cursor": state["cursor"]}
+
     def restore(self, state):
         pending = state["pending"]
         expect(pending["phase"] == "cutover", "global-manual-reconciliation-required")
+        if not any(entry["permit"] == pending["permit"] for entry in state["failures"]):
+            state["failures"].append({"sha": pending["new"], "permit": pending["permit"],
+                                      "recorded_at": timestamp()})
+            atomic_json(self.state_file, state)
         try:
             self.verify_runtime()
             neighbours = self.neighbours_state()
@@ -278,7 +354,7 @@ class AWS:
             expect(fingerprints(build) == observed and self.live_files() == observed,
                    "baseline-state-changed")
             self.publish_release(build, sha)
-        atomic_json(self.state_file, {"active": sha, "pending": None})
+        atomic_json(self.state_file, {"active": sha, "cursor": sha, "pending": None, "failures": []})
         return {"status": "baseline-recorded", "active": sha}
 
     def operate(self, action, candidate=None):
@@ -289,6 +365,8 @@ class AWS:
                 state = self.state()
                 expect(state["pending"] is not None, "no-cutover-to-recover")
                 return self.restore(state)
+            if action in ("reconcile-infrastructure", "clear-failure"):
+                return self.administrative_change(action, self.state())
             self.check_enabled()
             state = self.state()
             expect(state["pending"] is None, "global-recovery-required")
@@ -301,7 +379,9 @@ class AWS:
             self.private(receipt, True)
             approved, archive = verify(receipt, candidate, Policy.read(read_object(trusted_key(self.policy))), self.roots)
             old = state["active"]
-            scope, holds = Checkout(self.checkout).changes(old, old, approved)
+            self.check_candidate(state, approved.sha)
+            scope, holds = Checkout(self.checkout).changes(old, state["cursor"], approved,
+                                                           reconcile_infrastructure=True)
             expect(not holds and bool(scope), "cutover-requires-manual-review")
             old_package, expected = self.release(old)
             baseline = hashlib.sha256(json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -321,9 +401,7 @@ class AWS:
                 for part in set(self.order) - set(scope):
                     shutil.copytree(old_package / part, build / part)
                 if "backend" in scope:
-                    next_files = fingerprints(build)
-                    for name in ("backend/package.json", "backend/package-lock.json"):
-                        expect(next_files.get(name) == expected[name], "dependency-change-requires-manual-review")
+                    self.check_backend(expected, fingerprints(build))
                 package, proposed = self.publish_release(build, approved.sha)
             self.check_enabled()
             expect(self.live_files() == expected and self.api_pid() == initial_pid
@@ -344,7 +422,7 @@ class AWS:
                 outcome = self.restore(state)
                 outcome["cutover_error"] = getattr(error, "reason", "cutover-io-error")
             else:
-                state.update(active=approved.sha, pending=None)
+                state.update(active=approved.sha, cursor=approved.sha, pending=None)
                 atomic_json(self.state_file, state)
                 outcome = {"status": "promoted", "active": approved.sha, "api_pid": pid}
             atomic_json(journal, {"old": old, "target": approved.sha, "scope": scope,
@@ -354,16 +432,18 @@ class AWS:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("initialize", "admit", "promote", "recover"))
+    parser.add_argument("action", choices=("initialize", "admit", "promote", "recover",
+                                            "reconcile-infrastructure", "clear-failure"))
     parser.add_argument("candidate", nargs="?")
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        expect((args.candidate is None if args.action in ("initialize", "recover") else
+        expect((args.candidate is None if args.action not in ("admit", "promote") else
                 args.candidate is not None and KEY.fullmatch(args.candidate)), "invalid-candidate-key")
         result = AWS().operate(args.action, args.candidate)
         print(json.dumps(result))
-        return 0 if result["status"] in ("baseline-recorded", "admitted", "promoted", "rollback-verified") else 2
+        return 0 if result["status"] in ("baseline-recorded", "admitted", "promoted", "rollback-verified",
+                                         "reconcile-infrastructure-recorded", "clear-failure-recorded") else 2
     except (Rejected, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         print(json.dumps({"status": "rejected", "reason": getattr(error, "reason", "promoter-local-error")}),
               file=sys.stderr)

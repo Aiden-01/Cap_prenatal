@@ -135,26 +135,59 @@ class Checkout:
         return self.git("merge-base", "--is-ancestor", require_sha(older), require_sha(newer),
                         allowed=(0, 1)).returncode == 0
 
-    def changes(self, active, cursor, approved):
-        target = approved.sha
-        expect(approved.source_ref == BRANCH, "release-source-ref-mismatch")
+    def verify_target(self, target, repository, workflow_blob):
         origin = self.git("config", "--local", "--get", "remote.origin.url").stdout.decode().strip()
-        expected_origin = f"https://github.com/{approved.repository}"
+        expected_origin = f"https://github.com/{repository}"
         expect(origin in (expected_origin, expected_origin + ".git"), "checkout-origin-mismatch")
         self.git("cat-file", "-e", target + "^{commit}")
         main = self.git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}").stdout.decode().strip()
         expect(not self.git("status", "--porcelain", "--untracked-files=all").stdout,
                "checkout-not-clean")
         expect(self.ancestor(target, main), "target-not-in-origin-main")
-        expect(self.ancestor(active, cursor), "inconsistent-deployment-cursor")
-        expect(self.ancestor(cursor, target), "obsolete-or-divergent-target")
         blob = self.git("rev-parse", f"{target}:{WORKFLOW_PATH}").stdout.decode().strip()
-        expect(blob == approved.workflow_blob, "workflow-blob-mismatch")
-        delta = self.git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", active, target, "--").stdout
+        expect(blob == workflow_blob, "workflow-blob-mismatch")
+
+    def changed_paths(self, older, newer):
+        delta = self.git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z",
+                         older, newer, "--").stdout
         try:
-            paths = [part for part in delta.decode("utf-8").split("\0") if part]
+            return set(delta.decode("utf-8").split("\0")) - {""}
         except UnicodeError as error:
             raise Rejected("unrecognized-repository-path") from error
+
+    def reviewed_infrastructure(self, active, target):
+        expect(self.ancestor(active, target), "inconsistent-deployment-cursor")
+        diff = self.git("diff", "--raw", "--abbrev=40", "--no-ext-diff", "--no-renames", "-z",
+                        active, target, "--").stdout.rstrip(b"\0")
+        entries = diff.split(b"\0") if diff else []
+        changes = []
+        for header, raw_path in zip(entries[::2], entries[1::2], strict=True):
+            path = raw_path.decode("utf-8")
+            if classify([path]) == ([], []):
+                continue
+            old_mode, new_mode, old_blob, new_blob, _ = header[1:].decode("ascii").split()
+            name = PurePosixPath(path).name
+            deployment = path.startswith("operations/deployment/") and (
+                path.endswith((".py", ".sh", ".md", ".example", ".service", ".timer"))
+                and not FORBIDDEN.search(name))
+            ci = path in {WORKFLOW_PATH, ".github/CODEOWNERS", ".github/workflows/n8n-email-policy.yml"}
+            expect((deployment or ci) and all(mode in {"000000", "100644", "100755"}
+                                              for mode in (old_mode, new_mode)),
+                   "infrastructure-reconciliation-out-of-scope")
+            changes.append([path, old_mode, require_sha(old_blob), new_mode, require_sha(new_blob)])
+        return sorted(changes)
+
+    def changes(self, active, cursor, approved, *, reconcile_infrastructure=False):
+        target = approved.sha
+        expect(approved.source_ref == BRANCH, "release-source-ref-mismatch")
+        self.verify_target(target, approved.repository, approved.workflow_blob)
+        expect(self.ancestor(active, cursor), "inconsistent-deployment-cursor")
+        expect(self.ancestor(cursor, target), "obsolete-or-divergent-target")
+        paths = self.changed_paths(active, target)
+        if reconcile_infrastructure and active != cursor:
+            reviewed = {entry[0] for entry in self.reviewed_infrastructure(active, cursor)}
+            # Include all changes after the review, even a reversion to the active tree.
+            paths = (paths - reviewed) | self.changed_paths(cursor, target)
         return classify(paths)
 
 
@@ -167,10 +200,7 @@ def classify(paths):
             (".github/", "deploy/", "operations/", "n8n/", "backend/src/config/")
         ):
             reasons.add("configuration")
-        elif path.startswith(("backend/src/db/migrations/", "backend/src/db/migrate")) or path in {
-            "backend/src/db/schema.sql", "backend/src/db/migrate.js",
-            "backend/src/db/migrationChecksum.js", "backend/src/db/schemaCompatibility.js",
-        }:
+        elif path.startswith("backend/src/db/"):
             reasons.add("database-review")
         elif path.startswith("docs/") or name.endswith(".md") or path.startswith(
             ("backend/test/", "frontend/test/", "frontend/test-dom/")
