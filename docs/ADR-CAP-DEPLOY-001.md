@@ -1,5 +1,7 @@
 # ADR 001 | Despliegue nativo mediante consulta saliente
 
+La arquitectura productiva verificada y el diseño pendiente se documentan en la [guía operativa vigente](CPREN_140_OPERACION_PRODUCTIVA.md) y la [propuesta de promoción desatendida](CPREN_140_DISENO_AUTODEPLOY.md). Esta decisión conserva el contexto histórico de los ensayos.
+
 Propuesta en revisión local, 30 de noviembre de 2026. Épica [CPREN-140](https://tareajiraads.atlassian.net/browse/CPREN-140).
 Antecedentes [CPREN-131](https://tareajiraads.atlassian.net/browse/CPREN-131),
 [CPREN-94](https://tareajiraads.atlassian.net/browse/CPREN-94) y

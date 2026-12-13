@@ -1,5 +1,7 @@
 # CPREN-140 | Integración, instalación y primer piloto
 
+La [guía operativa vigente](CPREN_140_OPERACION_PRODUCTIVA.md) registra la arquitectura instalada, el piloto manual productivo y el inspector periódico. Esta página conserva el procedimiento y las decisiones de la fase de ensayo.
+
 ## Runtime de CAP para CI y el piloto
 
 El objetivo para CI y CAP en producción es Node 24.24.0 (Krypton LTS),
